@@ -147,7 +147,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         }
         // mission marker
         float mx=2600,my=2600;p.setColor(0x5539F2A2);c.drawCircle(mx,my,60+(float)Math.sin(System.currentTimeMillis()/180.0)*9,p);
-        p.setColor(Color.rgb(70,255,175));c.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);c.drawCircle(mx,my,30,p);c.setStyle(Paint.Style.FILL);
+        p.setColor(Color.rgb(70,255,175));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);c.drawCircle(mx,my,30,p);p.setStyle(Paint.Style.FILL);
     }
     private int adjust(int color,float f){return Color.rgb(Math.min(255,(int)(Color.red(color)*f)),Math.min(255,(int)(Color.green(color)*f)),Math.min(255,(int)(Color.blue(color)*f)));}
     private void drawCars(Canvas c){for(Car v:cars){c.save();c.translate(v.x,v.y);c.rotate((float)Math.toDegrees(v.a));p.setColor(0x66000000);c.drawRoundRect(-24,-13,28,16,8,8,p);p.setColor(v.color);c.drawRoundRect(-25,-15,25,15,7,7,p);p.setColor(0xFFB7D1D7);c.drawRect(-7,-11,12,11,p);p.setColor(Color.BLACK);c.drawRect(-17,-18,-5,-13,p);c.drawRect(9,-18,19,-13,p);c.drawRect(-17,13,-5,18,p);c.drawRect(9,13,19,18,p);if(v.type==1){p.setColor(Color.WHITE);c.drawRect(-4,-14,5,14,p);p.setColor(Color.RED);c.drawRect(-4,-19,4,-15,p);}c.restore();}}
