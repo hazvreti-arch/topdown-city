@@ -98,7 +98,26 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         for(Particle q:particles){q.x+=q.vx*dt*60;q.y+=q.vy*dt*60;q.life-=dt*1.7f;} 
         for(int i=particles.size()-1;i>=0;i--)if(particles.get(i).life<=0)particles.remove(i);
         if(firing){firePulse();firing=false;}
-        if(mission>0){missionTicks++;if(missionTicks>3600){mission=0;notify("JOB FAILED");}}
+        if(mission>0){
+            missionTicks++;
+            boolean clear=true;
+            for(Police cop:police) if(Math.hypot(cop.x-px,cop.y-py)<520){clear=false;break;}
+            if(clear && missionTicks>150){
+                wanted=Math.max(0,wanted-dt*.22f);
+                if(wanted<.15f){
+                    int reward=missionReward;money+=reward;mission=0;missionReward=0;notify("JOB COMPLETE  +$"+reward);
+                }
+            }
+            if(missionTicks>3600){mission=0;missionReward=0;notify("JOB FAILED");}
+        }
+        if(!inCar && !police.isEmpty() && rng.nextFloat()<dt*.7f){
+            for(Police cop:police) if(Math.hypot(cop.x-px,cop.y-py)<34){
+                health=Math.max(0,health-8);
+                shake=5;
+                if(health<=0){health=100;money=Math.max(0,money-100);wanted=Math.max(0,wanted-1);px=900;py=900;notify("BUSTED  -$100");}
+                break;
+            }
+        }
         if(shake>0)shake=Math.max(0,shake-dt*20);
         camX=px-screenW/2f;camY=py-screenH/2f;
     }
@@ -163,8 +182,9 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         p.setColor(0xDD101820);c.drawCircle(w-78,115,61,p);p.setColor(0xFF68777B);c.drawCircle(w-78,115,49,p);p.setColor(0xFF313A40);c.drawRect(w-83,69,w-73,161,p);c.drawRect(w-124,110,w-32,120,p);p.setColor(Color.GREEN);c.drawCircle(w-78,115,5,p);
         p.setColor(0xCC101820);c.drawRoundRect(15,h-120,175,h-18,18,18,p);p.setColor(Color.WHITE);p.setTextSize(15);c.drawText("MOVE",62,h-100,p);p.setColor(0x667F9299);c.drawCircle(92,h-66,36,p);p.setColor(0xFFBDE8D2);c.drawCircle(92+joyX*24,h-66+joyY*24,12,p);
         button(c,w-245,h-105,"FIRE");button(c,w-145,h-105,inCar?"EXIT":"ENTER");button(c,w-245,h-32,"SWAP");
-        if(inCar){button(c,w-350,h-105,"GAS");button(c,w-350,h-32,"DRIFT");}
+        if(inCar){button(c,w-350,h-105,"GAS");button(c,w-350,h-32,"DRIFT");p.setColor(0xFFFFD166);p.setTextSize(15);c.drawText("SPEED "+(int)Math.abs((playerCar()!=null?playerCar().speed:0)),w-350,h-116,p);}
         p.setColor(Color.WHITE);p.setTextSize(16);c.drawText("GADGET "+(weapon+1),w-245,h-140,p);
+        if(mission>0){p.setColor(0xFF40D58A);p.setTextSize(14);c.drawText("ESCAPE "+Math.max(0,60-missionTicks/60)+"s",w/2-42,116,p);}
         if(System.currentTimeMillis()<toastUntil){p.setColor(0xDD101820);c.drawRoundRect(w/2-170,18,w/2+170,62,12,12,p);p.setColor(Color.WHITE);p.setTextSize(18);c.drawText(toast,w/2-145,47,p);}
         if(mission>0){p.setColor(Color.WHITE);p.setTextSize(17);c.drawText(missionText,w/2-160,90,p);}
         else {p.setColor(0xFFBDE8D2);p.setTextSize(14);c.drawText("JOB MARKER: EAST DOCKS",w/2-100,h-20,p);}
@@ -187,5 +207,5 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         Car best=null;float bd=95;for(Car c:cars){float d=(float)Math.hypot(c.x-px,c.y-py);if(d<bd){bd=d;best=c;}}
         if(best!=null){best.occupied=true;best.a=angle;inCar=true;notify("VEHICLE ACQUIRED");}else notify("NO VEHICLE NEARBY");
     }
-    private void startMission(){if(mission>0)return;mission=1;missionTicks=0;missionText="ESCAPE THE PATROL  |  60 SECONDS";notify("JOB STARTED");}
+    private void startMission(){if(mission>0)return;mission=1;missionTicks=0;missionReward=500;wanted=Math.max(wanted,1.15f);missionText="LOSE THE PATROL  |  REWARD $500";notify("JOB STARTED  |  LOSE THE PATROL");}
 }
