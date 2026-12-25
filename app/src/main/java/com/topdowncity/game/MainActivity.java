@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
             rounded(c,34,68,225,82,7,0xff313d42);rounded(c,34,68,34+191*game.health()/100f,82,7,0xff41d99a);
             label(c,"HEALTH",34,104,13,0xffc4d1ce);
             for(int n=0;n<5;n++)label(c,n<(int)Math.ceil(game.wanted())?"★":"☆",getWidth()-195+n*27,48,23,n<(int)Math.ceil(game.wanted())?0xffffce58:0xff738087);
-            rounded(c,w/2-146,18,w/2+146,60,15,0xd91a252c);label(c,"EASTSIDE  /  JOB "+game.jobs(),w/2-120,45,16,0xfff2ecd8);
+            rounded(c,w/2-215,18,w/2+215,60,15,0xd91a252c);label(c,"EASTSIDE  /  "+game.jobTitle()+"   "+game.jobSeconds()+"s",w/2-198,45,14,0xfff2ecd8);
             rounded(c,w-118,18,w-18,118,16,0xd91a252c);
             p.setColor(0xff596a67);c.drawCircle(w-68,68,41,p);p.setColor(0xff303c40);c.drawRect(w-73,30,w-63,106,p);c.drawRect(w-105,63,w-31,73,p);p.setColor(0xff50e3a0);c.drawCircle(w-68,68,5,p);
             rounded(c,20,h-152,186,h-18,22,0xd91a252c);label(c,"DRIVE",72,h-126,13,0xffc4d1ce);p.setColor(0x55899e9b);c.drawCircle(103,h-82,42,p);p.setColor(0xff8bf1c0);c.drawCircle(103+jx*27,h-82+jy*27,14,p);
