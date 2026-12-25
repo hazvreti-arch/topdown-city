@@ -29,11 +29,11 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
     private volatile boolean driving,gas,actionHeld;
     private int job=0,jobTime=0,completed=0,jobType=0,jobLeg=0;
     private float targetX=18,targetZ=18;
-    private final ArrayList<Car> cars=new ArrayList<>();
+    private final ArrayList<Car> cars=new ArrayList<>(); private final ArrayList<Building> cityBuildings=new ArrayList<>();
     private final ArrayList<Cop> cops=new ArrayList<>();
     private long last=System.nanoTime();
     private static final class Car {float x,z,a,speed;int color;boolean traffic,occupied;Car(float x,float z,float a,float speed,int color,boolean traffic){this.x=x;this.z=z;this.a=a;this.speed=speed;this.color=color;this.traffic=traffic;}}
-    private static final class Cop {float x,z,a;Cop(float x,float z){this.x=x;this.z=z;}}
+    private static final class Cop {float x,z,a;Cop(float x,float z){this.x=x;this.z=z;}}\n    private static final class Building {float x,z,rx,rz;Building(float x,float z,float rx,float rz){this.x=x;this.z=z;this.rx=rx;this.rz=rz;}}
     public City3DView(Context c){super(c);setEGLContextClientVersion(2);setRenderer(this);setRenderMode(RENDERMODE_CONTINUOUSLY);setFocusable(true);seedCars();load();}
     private void load(){android.content.SharedPreferences s=getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE);cash=s.getInt("cash",250);completed=s.getInt("jobs",0);}
     public int cash(){return (int)cash;} public int health(){return (int)health;} public int jobs(){return completed;} public float wanted(){return wanted;} public boolean isDriving(){return driving;} public String jobTitle(){if(job==0)return "JOB BOARD";return jobType==0?"GETAWAY • LOSE THE PATROL":jobType==1?"COURIER • EAST DOCKS":jobLeg==0?"HOT DELIVERY • PICKUP":"HOT DELIVERY • NORTH GARAGE";} public int jobSeconds(){return job==0?0:Math.max(0,120-jobTime/60);}
@@ -62,9 +62,9 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
         if(driving){
             if(gas)velocity+=24*dt;else velocity*=.97f;
             velocity=Math.max(-7,Math.min(26,velocity));heading+=turn*dt*(.5f+Math.abs(velocity)*.07f);
-            px+=Math.sin(heading)*velocity*dt;pz+=Math.cos(heading)*velocity*dt;
+            float nx=px+(float)Math.sin(heading)*velocity*dt,nz=pz+(float)Math.cos(heading)*velocity*dt;if(!blocked(nx,nz)){px=nx;pz=nz;}else{velocity*=-.28f;health=Math.max(0,health-.3f);}
         }else{
-            float speed=8f;px+=turn*speed*dt;pz-=forward*speed*dt;
+            float speed=8f;float nx=px+turn*speed*dt,nz=pz-forward*speed*dt;if(!blocked(nx,nz)){px=nx;pz=nz;}else if(!blocked(nx,pz))px=nx;else if(!blocked(px,nz))pz=nz;
             if(Math.abs(turn)+Math.abs(forward)>.15f)heading=(float)Math.atan2(turn,-forward);
         }
         px=Math.max(-29,Math.min(29,px));pz=Math.max(-29,Math.min(29,pz));
@@ -79,7 +79,7 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
         }
         if(actionHeld&&!driving){wanted=Math.min(5,wanted+dt*.2f);for(Cop c:cops)if(Math.hypot(c.x-px,c.z-pz)<5){c.x+=Math.sin(heading)*2;c.z+=Math.cos(heading)*2;}}
     }
-    public void setJoy(float x,float y){joyX=Math.max(-1,Math.min(1,x));joyY=Math.max(-1,Math.min(1,y));}
+    private boolean blocked(float x,float z){if(x<-30||x>30||z<-30||z>30)return true;for(Building b:cityBuildings)if(Math.abs(x-b.x)<b.rx&&Math.abs(z-b.z)<b.rz)return true;return false;}\n    public void setJoy(float x,float y){joyX=Math.max(-1,Math.min(1,x));joyY=Math.max(-1,Math.min(1,y));}
     public void setGas(boolean b){gas=b;}
     public void action(){if(driving){driving=false;Car c=playerCar();if(c!=null)c.occupied=false;}else{Car near=null;float d=3.2f;for(Car c:cars){float v=(float)Math.hypot(c.x-px,c.z-pz);if(v<d){d=v;near=c;}}if(near!=null){near.occupied=true;near.traffic=false;driving=true;heading=near.a;}else actionHeld=!actionHeld;}}
     public void startJob(){if(job!=0)return;job=1;jobTime=0;jobLeg=0;jobType=completed%3;if(jobType==0){wanted=Math.max(1,wanted);targetX=0;targetZ=0;}else if(jobType==1){targetX=18;targetZ=18;}else{targetX=-17;targetZ=20;}}
@@ -135,7 +135,7 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
         int[] colors={0xff9d8069,0xff657e78,0xffb39b67,0xff887a9b,0xff63778e,0xffa87969,0xffb1a58c};
         for(int bx=-3;bx<3;bx++)for(int bz=-3;bz<3;bz++)for(int ix=0;ix<2;ix++)for(int iz=0;iz<2;iz++){
             float x=bx*12+3.5f+ix*4.8f,z=bz*12+3.5f+iz*4.8f,h=1.5f+random.nextFloat()*4.4f,w=2.7f+random.nextFloat()*.6f,d=2.7f+random.nextFloat()*.6f;int col=colors[random.nextInt(colors.length)];
-            box(v,x,.14f,z,w,.18f,d,0xff242d32);box(v,x,.26f+h/2,z,w,h,d,col);
+            cityBuildings.add(new Building(x,z,w/2f+.15f,d/2f+.15f));box(v,x,.14f,z,w,.18f,d,0xff242d32);box(v,x,.26f+h/2,z,w,h,d,col);
             box(v,x,.29f+h,z,w+.1f,.12f,d+.1f,shade(col,1.24f));
             for(int row=0;row<Math.max(1,(int)(h/.75f));row++)for(int wi=0;wi<2;wi++){
                 float wy=.65f+row*.66f;if(wy>h+.12f)continue;float wx=x+(wi==0?-.63f:.63f);
