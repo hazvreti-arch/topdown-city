@@ -86,11 +86,33 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
     private Car playerCar(){for(Car c:cars)if(c.occupied)return c;return null;}
     private void drawStatic(){Matrix.setIdentityM(model,0);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);cityBuffer.position(0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glEnableVertexAttribArray(uvLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,36,cityBuffer);cityBuffer.position(3);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,36,cityBuffer);cityBuffer.position(7);GLES20.glVertexAttribPointer(uvLoc,2,GLES20.GL_FLOAT,false,36,cityBuffer);cityBuffer.position(0);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,textureId);GLES20.glUniform1i(texLoc,0);GLES20.glUniform1f(useTexLoc,1f);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,cityCount);}
     private void drawCar(float x,float y,float z,float a,int color,boolean player){
-        drawCube(x,y,z,a,2.15f,.72f,1.2f,color);
-        drawCube(x,y+.53f,z,a,1.12f,.38f,.82f,player?0xff82d9de:0xff8da8b4);
-        if(player){drawCube(x,y+.22f,z,a,.12f,.08f,1.24f,0xffffd666);}
+        drawCube(x,y,z,a,1.28f,.62f,2.18f,color);
+        drawCube(x+(float)Math.sin(a)*.12f,y+.49f,z+(float)Math.cos(a)*.12f,a,.98f,.48f,1.14f,player?0xff69b8c3:0xff7799a5);
+        for(int side=-1;side<=1;side+=2)for(int end=-1;end<=1;end+=2){
+            float lx=side*.69f,lz=end*.68f;
+            float wx=x+(float)Math.cos(a)*lx+(float)Math.sin(a)*lz;
+            float wz=z-(float)Math.sin(a)*lx+(float)Math.cos(a)*lz;
+            drawCube(wx,y-.12f,wz,a,.22f,.34f,.38f,0xff171c20);
+        }
+        for(int side=-1;side<=1;side+=2){
+            float lx=side*.42f;
+            float fx=x+(float)Math.cos(a)*lx+(float)Math.sin(a)*.99f;
+            float fz=z-(float)Math.sin(a)*lx+(float)Math.cos(a)*.99f;
+            drawCube(fx,y+.04f,fz,a,.26f,.14f,.11f,0xffffe3a0);
+            float tx=x+(float)Math.cos(a)*lx-(float)Math.sin(a)*.99f;
+            float tz=z-(float)Math.sin(a)*lx-(float)Math.cos(a)*.99f;
+            drawCube(tx,y+.04f,tz,a,.25f,.13f,.1f,0xffdf5048);
+        }
+        if(player)drawCube(x,y+.28f,z,a,.13f,.08f,1.5f,0xffffd46e);
     }
-    private void drawPerson(float x,float y,float z,float a){drawCube(x,y+.4f,z,a,.43f,.72f,.38f,0xff24384d);drawCube(x,y+.91f,z,a,.35f,.35f,.35f,0xffe7b98d);}
+    private void drawPerson(float x,float y,float z,float a){
+        drawCube(x,y+.55f,z,a,.42f,.62f,.32f,0xff263d5b);
+        drawCube(x,y+1.02f,z,a,.32f,.34f,.32f,0xffe7b98d);
+        drawCube(x-.14f,y+.16f,z,a,.16f,.36f,.2f,0xff202b3b);
+        drawCube(x+.14f,y+.16f,z,a,.16f,.36f,.2f,0xff202b3b);
+        drawCube(x-.3f,y+.54f,z,a,.15f,.48f,.18f,0xff263d5b);
+        drawCube(x+.3f,y+.54f,z,a,.15f,.48f,.18f,0xff263d5b);
+    }
     private void drawCube(float x,float y,float z,float a,float sx,float sy,float sz,int color){
         FloatBuffer b=cubeCache.get(color);if(b==null){b=buffer(buildCube(color));cubeCache.put(color,b);}Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.rotateM(model,0,(float)Math.toDegrees(a),0,1,0);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glUniform1f(useTexLoc,0f);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glEnableVertexAttribArray(uvLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,36,b);b.position(3);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,36,b);b.position(7);GLES20.glVertexAttribPointer(uvLoc,2,GLES20.GL_FLOAT,false,36,b);b.position(0);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,36);
     }
@@ -131,7 +153,7 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
         face(out,x0,y1,z1,x1,y1,z1,x1,y1,z0,x0,y1,z0,shade(c,1.16f),u0,v0,u1,v1);
         face(out,x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,shade(c,.56f),u0,v0,u1,v1);
     }
-    private int tileFor(int c){if(c==0xff3d5547||c==0xff51845c||c==0xff347b51)return 11;if(c==0xff30383f)return 8;if(c==0xffd7c77f||c==0xffded5ae)return 10;if(c==0xffe8d99c)return 6;if(c==0xff9d8069||c==0xffb1a58c)return 0;if(c==0xffa87969)return 1;if(c==0xffb39b67)return 2;if(c==0xff657e78)return 3;if(c==0xff63778e)return 4;if(c==0xff887a9b)return 5;return 7;}
+    private int tileFor(int c){if(c==0xff3d5547||c==0xff51845c||c==0xff347b51)return 11;if(c==0xff30383f)return 8;if(c==0xffd7c77f||c==0xffded5ae)return 10;if(c==0xffe8d99c)return 6;int[] palette={0xff9d8069,0xffa87969,0xffb39b67,0xff657e78,0xff63778e,0xff887a9b,0xffb1a58c};int best=7,dist=999999;for(int i=0;i<palette.length;i++){int dr=android.graphics.Color.red(c)-android.graphics.Color.red(palette[i]),dg=android.graphics.Color.green(c)-android.graphics.Color.green(palette[i]),db=android.graphics.Color.blue(c)-android.graphics.Color.blue(palette[i]);int score=dr*dr+dg*dg+db*db;if(score<dist){dist=score;best=i;}}return dist<13000?best:7;}
     private void face(ArrayList<Float>a,float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz,float dx,float dy,float dz,int color,float u0,float v0,float u1,float v1){vertex(a,ax,ay,az,color,u0,v0);vertex(a,bx,by,bz,color,u1,v0);vertex(a,cx,cy,cz,color,u1,v1);vertex(a,ax,ay,az,color,u0,v0);vertex(a,cx,cy,cz,color,u1,v1);vertex(a,dx,dy,dz,color,u0,v1);}
     private void vertex(ArrayList<Float>a,float x,float y,float z,int c,float u,float v){a.add(x);a.add(y);a.add(z);a.add(((c>>16)&255)/255f);a.add(((c>>8)&255)/255f);a.add((c&255)/255f);a.add(((c>>>24)&255)/255f);a.add(u);a.add(v);}
     private int shade(int color,float f){return android.graphics.Color.rgb(Math.min(255,(int)(android.graphics.Color.red(color)*f)),Math.min(255,(int)(android.graphics.Color.green(color)*f)),Math.min(255,(int)(android.graphics.Color.blue(color)*f)));}
