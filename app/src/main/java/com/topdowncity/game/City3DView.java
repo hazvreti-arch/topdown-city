@@ -32,7 +32,7 @@ public final class City3DView extends GLSurfaceView implements Renderer {
     private static final class Cop {float x,z,a;Cop(float x,float z){this.x=x;this.z=z;}}
     public City3DView(Context c){super(c);setEGLContextClientVersion(2);setRenderer(this);setRenderMode(RENDERMODE_CONTINUOUSLY);setFocusable(true);seedCars();load();}
     private void load(){android.content.SharedPreferences s=getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE);cash=s.getInt("cash",250);completed=s.getInt("jobs",0);}
-    public void save(){getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE).edit().putInt("cash",(int)cash).putInt("jobs",completed).apply();}
+    public int cash(){return (int)cash;} public int health(){return (int)health;} public int jobs(){return completed;} public float wanted(){return wanted;} public boolean isDriving(){return driving;}\n    public void save(){getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE).edit().putInt("cash",(int)cash).putInt("jobs",completed).apply();}
     private void seedCars(){int[] cs={0xffe56952,0xff4e9bc0,0xffdfb753,0xffe8e5d8,0xff9f6bad,0xff57a782};for(int i=0;i<20;i++){float row=(i%5)*12-24;float col=(i/5)*12-24;boolean horizontal=i%2==0;cars.add(new Car(horizontal?row:col,.22f,horizontal?0:1.5708f,18+(i%4)*5,cs[i%cs.length],true));}}
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig cfg){
         GLES20.glClearColor(.025f,.045f,.08f,1);GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glDepthFunc(GLES20.GL_LEQUAL);
