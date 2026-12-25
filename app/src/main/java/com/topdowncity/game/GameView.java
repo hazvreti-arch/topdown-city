@@ -27,7 +27,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     private float joyX, joyY, px=900, py=900, vx, vy, angle;
     private float camX, camY, health=100, cash=250, wanted, shake;
     private boolean inCar, gas, drift, firing, showMap;
-    private int weapon, jobStage, jobTicks, jobReward=500;
+    private int weapon, jobStage, jobTicks, jobReward=500, jobType, jobLeg, completedJobs;
+    private float targetX=2600,targetY=2600; private String targetName="EAST DOCKS";
     private long last=System.nanoTime(), lastHit, lastShot, toastUntil;
     private String toast="WELCOME TO EASTSIDE";
     private static final int WORLD=3600, BLOCK=720;
