@@ -5,11 +5,11 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.topdowncity.game'
+        applicationId 'com.topdowncity.eastsideheat3d'
         minSdk 23
         targetSdk 35
-        versionCode 3
-        versionName '2.0'
+        versionCode 1
+        versionName '2.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
