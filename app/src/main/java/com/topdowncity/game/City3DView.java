@@ -84,7 +84,7 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
     public void startJob(){if(job!=0)return;job=1;jobTime=0;jobLeg=0;jobType=completed%3;if(jobType==0){wanted=Math.max(1,wanted);targetX=0;targetZ=0;}else if(jobType==1){targetX=18;targetZ=18;}else{targetX=-17;targetZ=20;}}
     private void completeJob(){cash+=jobType==0?500:jobType==1?350:650;completed++;job=0;save();}
     private Car playerCar(){for(Car c:cars)if(c.occupied)return c;return null;}
-    private void drawStatic(){Matrix.setIdentityM(model,0);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);cityBuffer.position(0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,28,cityBuffer);cityBuffer.position(3);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,28,cityBuffer);cityBuffer.position(0);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,cityCount);}
+    private void drawStatic(){Matrix.setIdentityM(model,0);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);cityBuffer.position(0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glEnableVertexAttribArray(uvLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,36,cityBuffer);cityBuffer.position(3);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,36,cityBuffer);cityBuffer.position(7);GLES20.glVertexAttribPointer(uvLoc,2,GLES20.GL_FLOAT,false,36,cityBuffer);cityBuffer.position(0);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,textureId);GLES20.glUniform1i(texLoc,0);GLES20.glUniform1f(useTexLoc,1f);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,cityCount);}
     private void drawCar(float x,float y,float z,float a,int color,boolean player){
         drawCube(x,y,z,a,2.15f,.72f,1.2f,color);
         drawCube(x,y+.53f,z,a,1.12f,.38f,.82f,player?0xff82d9de:0xff8da8b4);
@@ -92,8 +92,9 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
     }
     private void drawPerson(float x,float y,float z,float a){drawCube(x,y+.4f,z,a,.43f,.72f,.38f,0xff24384d);drawCube(x,y+.91f,z,a,.35f,.35f,.35f,0xffe7b98d);}
     private void drawCube(float x,float y,float z,float a,float sx,float sy,float sz,int color){
-        FloatBuffer b=cubeCache.get(color);if(b==null){b=buffer(buildCube(color));cubeCache.put(color,b);}Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.rotateM(model,0,(float)Math.toDegrees(a),0,1,0);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,28,b);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,28,b.position(3));b.position(0);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,36);
+        FloatBuffer b=cubeCache.get(color);if(b==null){b=buffer(buildCube(color));cubeCache.put(color,b);}Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.rotateM(model,0,(float)Math.toDegrees(a),0,1,0);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glUniform1f(useTexLoc,0f);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glEnableVertexAttribArray(uvLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,36,b);b.position(3);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,36,b);b.position(7);GLES20.glVertexAttribPointer(uvLoc,2,GLES20.GL_FLOAT,false,36,b);b.position(0);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,36);
     }
+    private void loadTexture(){try{Bitmap bm=BitmapFactory.decodeStream(getContext().getAssets().open("city_atlas.jpg"));int[] ids=new int[1];GLES20.glGenTextures(1,ids,0);textureId=ids[0];GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,textureId);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,bm,0);bm.recycle();}catch(Exception e){textureId=0;}}
     private float[] buildCity(){
         ArrayList<Float> v=new ArrayList<>();box(v,-32,-.2f,-32,64,.25f,64,0xff3d5547);
         for(int n=-3;n<=3;n++){
@@ -121,16 +122,18 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
     }
     private float[] buildCube(int color){ArrayList<Float> v=new ArrayList<>();box(v,0,0,0,1,1,1,color);float[] o=new float[v.size()];for(int i=0;i<v.size();i++)o[i]=v.get(i);return o;}
     private void box(ArrayList<Float> out,float x,float y,float z,float w,float h,float d,int c){
-        float x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2;
-        face(out,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,c);
-        face(out,x1,y0,z0,x0,y0,z0,x0,y1,z0,x1,y1,z0,shade(c,.76f));
-        face(out,x0,y0,z0,x0,y0,z1,x0,y1,z1,x0,y1,z0,shade(c,.86f));
-        face(out,x1,y0,z1,x1,y0,z0,x1,y1,z0,x1,y1,z1,shade(c,.68f));
-        face(out,x0,y1,z1,x1,y1,z1,x1,y1,z0,x0,y1,z0,shade(c,1.16f));
-        face(out,x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,shade(c,.56f));
+        float x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2;int tile=tileFor(c);
+        float u0=(tile%4)*.25f,u1=u0+.25f,v0=(tile/4)*.25f,v1=v0+.25f;
+        face(out,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,c,u0,v0,u1,v1);
+        face(out,x1,y0,z0,x0,y0,z0,x0,y1,z0,x1,y1,z0,shade(c,.76f),u0,v0,u1,v1);
+        face(out,x0,y0,z0,x0,y0,z1,x0,y1,z1,x0,y1,z0,shade(c,.86f),u0,v0,u1,v1);
+        face(out,x1,y0,z1,x1,y0,z0,x1,y1,z0,x1,y1,z1,shade(c,.68f),u0,v0,u1,v1);
+        face(out,x0,y1,z1,x1,y1,z1,x1,y1,z0,x0,y1,z0,shade(c,1.16f),u0,v0,u1,v1);
+        face(out,x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,shade(c,.56f),u0,v0,u1,v1);
     }
-    private void face(ArrayList<Float> a,float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz,float dx,float dy,float dz,int color){vertex(a,ax,ay,az,color);vertex(a,bx,by,bz,color);vertex(a,cx,cy,cz,color);vertex(a,ax,ay,az,color);vertex(a,cx,cy,cz,color);vertex(a,dx,dy,dz,color);}
-    private void vertex(ArrayList<Float>a,float x,float y,float z,int c){a.add(x);a.add(y);a.add(z);a.add(((c>>16)&255)/255f);a.add(((c>>8)&255)/255f);a.add((c&255)/255f);a.add(((c>>>24)&255)/255f);}
+    private int tileFor(int c){if(c==0xff3d5547||c==0xff51845c||c==0xff347b51)return 11;if(c==0xff30383f)return 8;if(c==0xffd7c77f||c==0xffded5ae)return 10;if(c==0xffe8d99c)return 6;if(c==0xff9d8069||c==0xffb1a58c)return 0;if(c==0xffa87969)return 1;if(c==0xffb39b67)return 2;if(c==0xff657e78)return 3;if(c==0xff63778e)return 4;if(c==0xff887a9b)return 5;return 7;}
+    private void face(ArrayList<Float>a,float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz,float dx,float dy,float dz,int color,float u0,float v0,float u1,float v1){vertex(a,ax,ay,az,color,u0,v0);vertex(a,bx,by,bz,color,u1,v0);vertex(a,cx,cy,cz,color,u1,v1);vertex(a,ax,ay,az,color,u0,v0);vertex(a,cx,cy,cz,color,u1,v1);vertex(a,dx,dy,dz,color,u0,v1);}
+    private void vertex(ArrayList<Float>a,float x,float y,float z,int c,float u,float v){a.add(x);a.add(y);a.add(z);a.add(((c>>16)&255)/255f);a.add(((c>>8)&255)/255f);a.add((c&255)/255f);a.add(((c>>>24)&255)/255f);a.add(u);a.add(v);}
     private int shade(int color,float f){return android.graphics.Color.rgb(Math.min(255,(int)(android.graphics.Color.red(color)*f)),Math.min(255,(int)(android.graphics.Color.green(color)*f)),Math.min(255,(int)(android.graphics.Color.blue(color)*f)));}
     private FloatBuffer buffer(float[] a){FloatBuffer b=ByteBuffer.allocateDirect(a.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();b.put(a).position(0);return b;}
     private int compile(int type,String src){int s=GLES20.glCreateShader(type);GLES20.glShaderSource(s,src);GLES20.glCompileShader(s);return s;}
