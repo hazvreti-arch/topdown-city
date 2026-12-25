@@ -36,7 +36,7 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
     private static final class Cop {float x,z,a;Cop(float x,float z){this.x=x;this.z=z;}}
     public City3DView(Context c){super(c);setEGLContextClientVersion(2);setRenderer(this);setRenderMode(RENDERMODE_CONTINUOUSLY);setFocusable(true);seedCars();load();}
     private void load(){android.content.SharedPreferences s=getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE);cash=s.getInt("cash",250);completed=s.getInt("jobs",0);}
-    public int cash(){return (int)cash;} public int health(){return (int)health;} public int jobs(){return completed;} public float wanted(){return wanted;} public boolean isDriving(){return driving;}
+    public int cash(){return (int)cash;} public int health(){return (int)health;} public int jobs(){return completed;} public float wanted(){return wanted;} public boolean isDriving(){return driving;} public String jobTitle(){if(job==0)return "JOB BOARD";return jobType==0?"GETAWAY • LOSE THE PATROL":jobType==1?"COURIER • EAST DOCKS":jobLeg==0?"HOT DELIVERY • PICKUP":"HOT DELIVERY • NORTH GARAGE";} public int jobSeconds(){return job==0?0:Math.max(0,120-jobTime/60);}
     public void save(){getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE).edit().putInt("cash",(int)cash).putInt("jobs",completed).apply();}
     private void seedCars(){int[] cs={0xffe56952,0xff4e9bc0,0xffdfb753,0xffe8e5d8,0xff9f6bad,0xff57a782};for(int i=0;i<20;i++){float row=(i%5)*12-24;float col=(i/5)*12-24;boolean horizontal=i%2==0;cars.add(horizontal?new Car(row,col+.9f,1.5708f,18+(i%4)*5,cs[i%cs.length],true):new Car(col+.9f,row,0,18+(i%4)*5,cs[i%cs.length],true));}}
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig cfg){
@@ -54,6 +54,7 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
         drawStatic();
         for(Car car:cars)drawCar(car.x,.18f,car.z,car.a,car.color,car==playerCar());
         for(Cop cop:cops)drawCar(cop.x,.2f,cop.z,cop.a,0xff2672c2,false);
+        if(job==1&&jobType!=0)drawMarker();
         if(!driving)drawPerson(px,.08f,pz,heading);
     }
     private void update(float dt){
@@ -73,7 +74,7 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
         if(job==1){
             jobTime++;
             if(jobType==0){if(cops.isEmpty()||Math.hypot(cops.get(0).x-px,cops.get(0).z-pz)>22)wanted=Math.max(0,wanted-dt*.2f);if(wanted<.15f&&jobTime>100)completeJob();}
-            else if(Math.hypot(targetX-px,targetZ-pz)<2.1f){if(jobType==2&&jobLeg==0){jobLeg=1;targetX=-17;targetZ=20;}else completeJob();}
+            else if(Math.hypot(targetX-px,targetZ-pz)<2.1f){if(jobType==2&&jobLeg==0){jobLeg=1;targetX=18;targetZ=-18;}else completeJob();}
             if(jobTime>7200){job=0;}
         }
         if(actionHeld&&!driving){wanted=Math.min(5,wanted+dt*.2f);for(Cop c:cops)if(Math.hypot(c.x-px,c.z-pz)<5){c.x+=Math.sin(heading)*2;c.z+=Math.cos(heading)*2;}}
@@ -85,6 +86,13 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
     private void completeJob(){cash+=jobType==0?500:jobType==1?350:650;completed++;job=0;save();}
     private Car playerCar(){for(Car c:cars)if(c.occupied)return c;return null;}
     private void drawStatic(){Matrix.setIdentityM(model,0);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);cityBuffer.position(0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glEnableVertexAttribArray(uvLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,36,cityBuffer);cityBuffer.position(3);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,36,cityBuffer);cityBuffer.position(7);GLES20.glVertexAttribPointer(uvLoc,2,GLES20.GL_FLOAT,false,36,cityBuffer);cityBuffer.position(0);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,textureId);GLES20.glUniform1i(texLoc,0);GLES20.glUniform1f(useTexLoc,1f);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,cityCount);}
+    private void drawMarker(){
+        float pulse=.55f+(float)Math.sin(System.nanoTime()/180000000.0)*.12f;
+        drawCube(targetX,.18f,targetZ,0,1.4f,.12f,1.4f,0xffdcb950);
+        drawCube(targetX,.75f+pulse,targetZ,0,.22f,1.25f,.22f,0xffffd56c);
+        drawCube(targetX,.5f+pulse*1.65f,targetZ,0,.62f,.18f,.62f,0xffffeaa3);
+        for(int i=0;i<4;i++){float a=i*1.5708f;drawCube(targetX+(float)Math.cos(a)*1.05f,.22f,targetZ+(float)Math.sin(a)*1.05f,0,.34f,.1f,.34f,0xff42e5a1);}
+    }
     private void drawCar(float x,float y,float z,float a,int color,boolean player){
         drawCube(x,y,z,a,1.28f,.62f,2.18f,color);
         drawCube(x+(float)Math.sin(a)*.12f,y+.49f,z+(float)Math.cos(a)*.12f,a,.98f,.48f,1.14f,player?0xff69b8c3:0xff7799a5);
