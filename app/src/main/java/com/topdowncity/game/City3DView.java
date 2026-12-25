@@ -7,7 +7,7 @@ import android.opengl.Matrix;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
-import java.util.ArrayList;
+import java.util.ArrayList;\nimport java.util.HashMap;
 import java.util.Random;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -18,7 +18,7 @@ public final class City3DView extends GLSurfaceView implements Renderer {
     private static final String FS="precision mediump float; varying vec4 vColor; void main(){gl_FragColor=vColor;}";
     private final float[] projection=new float[16], view=new float[16], vp=new float[16], model=new float[16], mvp=new float[16];
     private final Random random=new Random(99);
-    private FloatBuffer cityBuffer, cubeBuffer;
+    private FloatBuffer cityBuffer; private final HashMap<Integer,FloatBuffer> cubeCache=new HashMap<>();
     private int cityCount, program, posLoc,colorLoc,mvpLoc;
     private float px=0,pz=0,heading=0,joyX,joyY,velocity=0,camX,camY,camZ;
     private float health=100,cash=250,wanted=0;
@@ -33,11 +33,11 @@ public final class City3DView extends GLSurfaceView implements Renderer {
     public City3DView(Context c){super(c);setEGLContextClientVersion(2);setRenderer(this);setRenderMode(RENDERMODE_CONTINUOUSLY);setFocusable(true);seedCars();load();}
     private void load(){android.content.SharedPreferences s=getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE);cash=s.getInt("cash",250);completed=s.getInt("jobs",0);}
     public int cash(){return (int)cash;} public int health(){return (int)health;} public int jobs(){return completed;} public float wanted(){return wanted;} public boolean isDriving(){return driving;}\n    public void save(){getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE).edit().putInt("cash",(int)cash).putInt("jobs",completed).apply();}
-    private void seedCars(){int[] cs={0xffe56952,0xff4e9bc0,0xffdfb753,0xffe8e5d8,0xff9f6bad,0xff57a782};for(int i=0;i<20;i++){float row=(i%5)*12-24;float col=(i/5)*12-24;boolean horizontal=i%2==0;cars.add(new Car(horizontal?row:col,.22f,horizontal?0:1.5708f,18+(i%4)*5,cs[i%cs.length],true));}}
+    private void seedCars(){int[] cs={0xffe56952,0xff4e9bc0,0xffdfb753,0xffe8e5d8,0xff9f6bad,0xff57a782};for(int i=0;i<20;i++){float row=(i%5)*12-24;float col=(i/5)*12-24;boolean horizontal=i%2==0;cars.add(horizontal?new Car(row,col+.9f,1.5708f,18+(i%4)*5,cs[i%cs.length],true):new Car(col+.9f,row,0,18+(i%4)*5,cs[i%cs.length],true));}}
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig cfg){
         GLES20.glClearColor(.025f,.045f,.08f,1);GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glDepthFunc(GLES20.GL_LEQUAL);
         program=link(VS,FS);posLoc=GLES20.glGetAttribLocation(program,"aPos");colorLoc=GLES20.glGetAttribLocation(program,"aColor");mvpLoc=GLES20.glGetUniformLocation(program,"uMvp");
-        cityBuffer=buffer(buildCity());cubeBuffer=buffer(buildCube(0xffffffff));cityCount=cityBuffer.capacity()/7;
+        cityBuffer=buffer(buildCity());cityCount=cityBuffer.capacity()/7;
     }
     @Override public void onSurfaceChanged(GL10 gl,int w,int h){GLES20.glViewport(0,0,w,h);Matrix.perspectiveM(projection,0,48f,(float)w/Math.max(1,h),.1f,180f);}
     @Override public void onDrawFrame(GL10 gl){
@@ -87,7 +87,7 @@ public final class City3DView extends GLSurfaceView implements Renderer {
     }
     private void drawPerson(float x,float y,float z,float a){drawCube(x,y+.4f,z,a,.43f,.72f,.38f,0xff24384d);drawCube(x,y+.91f,z,a,.35f,.35f,.35f,0xffe7b98d);}
     private void drawCube(float x,float y,float z,float a,float sx,float sy,float sz,int color){
-        FloatBuffer b=buffer(buildCube(color));Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.rotateM(model,0,(float)Math.toDegrees(a),0,1,0);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,28,b);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,28,b.position(3));b.position(0);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,36);
+        FloatBuffer b=cubeCache.get(color);if(b==null){b=buffer(buildCube(color));cubeCache.put(color,b);}Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x,y,z);Matrix.rotateM(model,0,(float)Math.toDegrees(a),0,1,0);Matrix.scaleM(model,0,sx,sy,sz);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,28,b);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,28,b.position(3));b.position(0);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,36);
     }
     private float[] buildCity(){
         ArrayList<Float> v=new ArrayList<>();box(v,-32,-.2f,-32,64,.25f,64,0xff3d5547);
