@@ -148,11 +148,11 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         wanted=Math.min(5,wanted+.22f);if(tones!=null)tones.startTone(ToneGenerator.TONE_PROP_BEEP,45);
         float range=weapon==0?85:weapon==1?300:weapon==2?230:430;
         for(Cop cop:cops)if(Math.hypot(cop.x-px,cop.y-py)<range){cop.stun=weapon==2?2.4f:1.1f;cop.x+=Math.cos(angle)*45;cop.y+=Math.sin(angle)*45;pop(cop.x,cop.y,0xffffd36b,4);}
-        pop(px+Math.cos(angle)*32,py+Math.sin(angle)*32,0xffffe08a,3);
+        pop((float)(px+Math.cos(angle)*32),(float)(py+Math.sin(angle)*32),0xffffe08a,3);
     }
     private void message(String text){toast=text;toastUntil=System.currentTimeMillis()+2100;}
     private void toggleCar(){
-        if(inCar){Car c=playerCar();if(c!=null){c.occupied=false;px=clamp(px+Math.cos(angle+1.57f)*42,20,WORLD-20);py=clamp(py+Math.sin(angle+1.57f)*42,20,WORLD-20);}inCar=false;message("ON FOOT");return;}
+        if(inCar){Car c=playerCar();if(c!=null){c.occupied=false;px=clamp((float)(px+Math.cos(angle+1.57f)*42),20,WORLD-20);py=clamp((float)(py+Math.sin(angle+1.57f)*42),20,WORLD-20);}inCar=false;message("ON FOOT");return;}
         Car best=null;float distance=100;for(Car c:cars){float d=(float)Math.hypot(c.x-px,c.y-py);if(!c.occupied&&d<distance){best=c;distance=d;}}
         if(best==null){message("GET CLOSER TO A CAR");return;}
         best.traffic=false;best.occupied=true;best.a=angle;inCar=true;message("RIDE READY");
