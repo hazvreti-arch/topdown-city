@@ -53,6 +53,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         super(context); holder=getHolder(); holder.addCallback(this); setFocusable(true);
         try { tones=new ToneGenerator(AudioManager.STREAM_MUSIC,35); } catch(Exception ignored) {}
         buildCity();
+        android.content.SharedPreferences save=context.getSharedPreferences("eastside_save",Context.MODE_PRIVATE);
+        cash=save.getInt("cash",250);completedJobs=save.getInt("jobs",0);
     }
     private void buildCity(){
         int[] palette={0xff78817b,0xff9c8069,0xff727b91,0xffa58f61,0xff637f76,0xff87758e};
@@ -79,7 +81,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     @Override public void surfaceDestroyed(SurfaceHolder h){pauseGame();}
     public void pauseGame(){running=false;if(loop!=null){try{loop.join(500);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}}}
     public void resumeGame(){if(!running){running=true;paused=false;last=System.nanoTime();loop=new Thread(this,"eastside-game");loop.start();}}
-    public void stopGame(){running=false;if(tones!=null){tones.release();tones=null;}}
+    public void stopGame(){running=false;getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE).edit().putInt("cash",(int)cash).putInt("jobs",completedJobs).apply();if(tones!=null){tones.release();tones=null;}}
     @Override public void run(){
         while(running){
             long now=System.nanoTime();float dt=Math.min(.04f,(now-last)/1_000_000_000f);last=now;
@@ -134,10 +136,14 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         if(firing && System.currentTimeMillis()-lastShot>260){pulse();lastShot=System.currentTimeMillis();}
         if(jobStage==1){
             jobTicks++;
-            boolean clear=true;for(Cop cop:cops)if(Math.hypot(cop.x-px,cop.y-py)<600){clear=false;break;}
-            if(clear && jobTicks>120)wanted=Math.max(0,wanted-dt*.34f);
-            if(wanted<.15f && jobTicks>180){cash+=jobReward;jobStage=0;message("JOB COMPLETE  +$"+jobReward);}
-            if(jobTicks>5400){jobStage=0;message("JOB FAILED");}
+            if(jobType==0){
+                boolean clear=true;for(Cop cop:cops)if(Math.hypot(cop.x-px,cop.y-py)<600){clear=false;break;}
+                if(clear && jobTicks>120)wanted=Math.max(0,wanted-dt*.34f);
+                if(wanted<.15f && jobTicks>180)finishJob();
+            }else if(Math.hypot(targetX-px,targetY-py)<95){
+                if(jobType==2 && jobLeg==0){jobLeg=1;targetX=2820;targetY=1400;targetName="NORTH GARAGE";message("PICKUP SECURED  •  DELIVER IT");}else finishJob();
+            }
+            if(jobTicks>(jobType==0?5400:7200)){jobStage=0;message("JOB FAILED  •  TRY AGAIN");}
         }
         for(int i=particles.size()-1;i>=0;i--){Particle q=particles.get(i);q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt*1.8f;if(q.life<=0)particles.remove(i);}
         shake=Math.max(0,shake-dt*18);camX=px-sw/2f;camY=py-sh/2f;
@@ -158,9 +164,17 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         if(best==null){message("GET CLOSER TO A CAR");return;}
         best.traffic=false;best.occupied=true;best.a=angle;inCar=true;message("RIDE READY");
     }
+    private void finishJob(){
+        cash+=jobReward;completedJobs++;jobStage=0;
+        getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE).edit().putInt("cash",(int)cash).putInt("jobs",completedJobs).apply();
+        message("JOB COMPLETE  +$"+jobReward);
+    }
     private void startJob(){
         if(jobStage!=0){message("FINISH YOUR CURRENT JOB");return;}
-        jobStage=1;jobTicks=0;wanted=Math.max(1.2f,wanted);message("JOB: SHAKE THE PATROL  •  $500");
+        jobStage=1;jobTicks=0;jobLeg=0;jobType=completedJobs%3;
+        if(jobType==0){jobReward=500;wanted=Math.max(1.2f,wanted);targetName="ANYWHERE SAFE";message("GETAWAY  •  LOSE THE PATROL  •  $500");}
+        else if(jobType==1){jobReward=350;targetX=2600;targetY=2600;targetName="EAST DOCKS";message("COURIER RUN  •  DELIVER TO EAST DOCKS  •  $350");}
+        else{jobReward=650;targetX=1050;targetY=2780;targetName="OLD TOWN PICKUP";message("HOT DELIVERY  •  PICKUP IN OLD TOWN  •  $650");}
     }
     @Override public boolean onTouchEvent(MotionEvent e){
         int action=e.getActionMasked(),index=e.getActionIndex(),id=e.getPointerId(index);
@@ -216,7 +230,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             p.setColor(0xffc3d3d1);for(int a=0;a<3;a++)for(int d=0;d<2;d++)c.drawRoundRect(b.x+24+a*58,b.y+54+d*62,b.x+47+a*58,b.y+77+d*62,3,3,p);
             p.setColor(0xfff2d58a);p.setTextSize(11);c.drawText(b.sign,b.x+15,b.y+b.h-15,p);
         }
-        float mx=2600,my=2600;p.setColor(0x5539f2a2);c.drawCircle(mx,my,58+(float)Math.sin(System.currentTimeMillis()/180.0)*8,p);
+        float mx=jobStage==1&&jobType!=0?targetX:2600,my=jobStage==1&&jobType!=0?targetY:2600;p.setColor(0x5539f2a2);c.drawCircle(mx,my,58+(float)Math.sin(System.currentTimeMillis()/180.0)*8,p);
         p.setColor(0xff4affae);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);c.drawCircle(mx,my,26,p);p.setStyle(Paint.Style.FILL);
     }
     private int adjust(int color,float factor){return Color.rgb(Math.min(255,(int)(Color.red(color)*factor)),Math.min(255,(int)(Color.green(color)*factor)),Math.min(255,(int)(Color.blue(color)*factor)));}
@@ -241,8 +255,11 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         button(c,w-242,h-104,inCar?"EXIT":"ENTER");button(c,w-137,h-104,"ACTION");
         button(c,w-242,h-27,"SWAP");if(inCar)button(c,w-350,h-104,"GAS");if(inCar)button(c,w-350,h-27,"DRIFT");
         p.setColor(0xffbde8d2);p.setTextSize(13);c.drawText("GADGET "+(weapon+1),w-242,h-139,p);
-        if(jobStage==1){p.setColor(0xdd101820);c.drawRoundRect(w/2-175,16,w/2+175,57,12,12,p);p.setColor(0xff55e9a1);p.setTextSize(16);c.drawText("LOSE THE PATROL   $"+jobReward,w/2-150,43,p);}
-        else {p.setColor(0xffd8e9df);p.setTextSize(13);c.drawText("EAST DOCKS  •  JOB MARKER",w/2-100,h-19,p);}
+        if(jobStage==1){
+            p.setColor(0xdd101820);c.drawRoundRect(w/2-210,16,w/2+210,57,12,12,p);p.setColor(0xff55e9a1);p.setTextSize(15);
+            String title=jobType==0?"GETAWAY  •  LOSE THE PATROL":jobType==1?"COURIER  •  "+targetName:"HOT DELIVERY  •  "+targetName;
+            c.drawText(title+"  •  $"+jobReward,w/2-190,43,p);
+        }else{p.setColor(0xffd8e9df);p.setTextSize(13);c.drawText("JOBS COMPLETED "+completedJobs+"  •  TAP JOB",w/2-100,h-19,p);}
         if(System.currentTimeMillis()<toastUntil){p.setColor(0xe6111820);c.drawRoundRect(w/2-220,68,w/2+220,112,12,12,p);p.setColor(0xfff8f1dd);p.setTextSize(17);c.drawText(toast,w/2-200,96,p);}
     }
     private void button(Canvas c,float x,float y,String label){p.setColor(0xd91b2830);c.drawRoundRect(x,y,x+88,y+62,14,14,p);p.setColor(0xfff7f1df);p.setTextSize(13);c.drawText(label,x+10,y+36,p);}
