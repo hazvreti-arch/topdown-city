@@ -10,202 +10,240 @@ import android.view.SurfaceView;
 import java.util.ArrayList;
 import java.util.Random;
 
+/** A self-contained, landscape touch game. All art is drawn locally with Canvas. */
 public class GameView extends SurfaceView implements SurfaceHolder.Callback, Runnable {
     private final SurfaceHolder holder;
-    private Thread thread;
-    private volatile boolean running = false;
-    private volatile boolean paused = false;
-    private final Paint p = new Paint(3);
-    private final Random rng = new Random(8128);
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Random random = new Random(8128);
     private final ArrayList<Car> cars = new ArrayList<>();
     private final ArrayList<Building> buildings = new ArrayList<>();
-    private final ArrayList<Police> police = new ArrayList<>();
+    private final ArrayList<Cop> cops = new ArrayList<>();
     private final ArrayList<Particle> particles = new ArrayList<>();
-    private final ToneGenerator tones;
-    private float px=900, py=900, vx, vy, angle=0, camX, camY, joyX, joyY;
-    private float health=100, money=250, wanted=0, shake=0;
-    private int weapon=0, mission=0, missionTicks=0, missionReward=0;
-    private boolean inCar=false, firing=false, gas=false, brake=false, drift=false;
-    private long last=System.nanoTime(), lastCrime=0;
-    private int screenW=1280, screenH=720;
-    private String toast="WELCOME TO EASTSIDE", missionText="find the glowing job marker";
-    private long toastUntil=0;
+    private Thread loop;
+    private volatile boolean running;
+    private volatile boolean paused;
+    private ToneGenerator tones;
+    private int sw=1280, sh=720, moveId=-1, holdId=-1;
+    private float joyX, joyY, px=900, py=900, vx, vy, angle;
+    private float camX, camY, health=100, cash=250, wanted, shake;
+    private boolean inCar, gas, drift, firing, showMap;
+    private int weapon, jobStage, jobTicks, jobReward=500;
+    private long last=System.nanoTime(), lastHit, lastShot, toastUntil;
+    private String toast="WELCOME TO EASTSIDE";
+    private static final int WORLD=3600, BLOCK=720;
 
-    private static final int WORLD=3600, ROAD=520, BLOCK=720;
-    private static final class Car { float x,y,a,speed,hp=100; int type,color; boolean occupied=false; Car(float x,float y,int t,int c){this.x=x;this.y=y;type=t;color=c;} }
-    private static final class Building { float x,y,w,h; int color; Building(float x,float y,float w,float h,int c){this.x=x;this.y=y;this.w=w;this.h=h;color=c;} }
-    private static final class Police { float x,y,a; Police(float x,float y){this.x=x;this.y=y;} }
-    private static final class Particle { float x,y,vx,vy,life; int color; Particle(float x,float y,float vx,float vy,int c){this.x=x;this.y=y;this.vx=vx;this.vy=vy;life=1;color=c;} }
-
-    public GameView(Context c) {
-        super(c); holder=getHolder(); holder.addCallback(this);
-        setFocusable(true);
-        ToneGenerator tg;
-        try { tg=new ToneGenerator(AudioManager.STREAM_MUSIC,45); } catch(Exception e){tg=null;}
-        tones=tg;
-        generateCity();
+    private static final class Car {
+        float x,y,a,speed,hp=100; int color,kind; boolean occupied,traffic;
+        Car(float x,float y,int kind,int color,boolean traffic){this.x=x;this.y=y;this.kind=kind;this.color=color;this.traffic=traffic;}
     }
-    private void generateCity() {
-        int[] colors={Color.rgb(93,103,111),Color.rgb(126,111,94),Color.rgb(89,113,105),Color.rgb(111,103,125),Color.rgb(142,126,101)};
-        for(int by=0;by<5;by++) for(int bx=0;bx<5;bx++) {
-            float ox=bx*BLOCK+70, oy=by*BLOCK+70;
-            for(int k=0;k<4;k++) {
-                float x=ox+(k%2)*270, y=oy+(k/2)*270;
-                buildings.add(new Building(x,y,210+rng.nextInt(35),205+rng.nextInt(40),colors[rng.nextInt(colors.length)]));
-            }
+    private static final class Building {
+        float x,y,w,h; int color; String sign;
+        Building(float x,float y,float w,float h,int color,String sign){this.x=x;this.y=y;this.w=w;this.h=h;this.color=color;this.sign=sign;}
+    }
+    private static final class Cop {
+        float x,y,a,stun; Cop(float x,float y){this.x=x;this.y=y;}
+    }
+    private static final class Particle {
+        float x,y,vx,vy,life; int color;
+        Particle(float x,float y,float vx,float vy,int color){this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.color=color;life=1;}
+    }
+
+    public GameView(Context context) {
+        super(context); holder=getHolder(); holder.addCallback(this); setFocusable(true);
+        try { tones=new ToneGenerator(AudioManager.STREAM_MUSIC,35); } catch(Exception ignored) {}
+        buildCity();
+    }
+    private void buildCity(){
+        int[] palette={0xff78817b,0xff9c8069,0xff727b91,0xffa58f61,0xff637f76,0xff87758e};
+        String[] names={"MOTEL","MARKET","GARAGE","CAFE","ARCADE","DEPOT"};
+        for(int by=0;by<5;by++) for(int bx=0;bx<5;bx++) for(int n=0;n<4;n++){
+            float x=bx*BLOCK+72+(n%2)*280, y=by*BLOCK+72+(n/2)*280;
+            buildings.add(new Building(x,y,224+random.nextInt(32),218+random.nextInt(34),
+                palette[random.nextInt(palette.length)],names[random.nextInt(names.length)]));
         }
-        int[] cc={Color.rgb(205,66,55),Color.rgb(52,116,180),Color.rgb(226,185,57),Color.rgb(45,48,55),Color.rgb(65,140,105)};
-        for(int i=0;i<45;i++) {
-            float x=120+rng.nextInt(WORLD-240), y=120+rng.nextInt(WORLD-240);
-            int t=i%4;
-            if(t==0) x=(float)(Math.round(x/BLOCK)*BLOCK+100+rng.nextInt(280));
-            else y=(float)(Math.round(y/BLOCK)*BLOCK+100+rng.nextInt(280));
-            cars.add(new Car(x,y,t,cc[rng.nextInt(cc.length)]));
+        int[] paint={0xffd65b4e,0xff4a89b8,0xffe0b34c,0xff414951,0xff4b987a,0xffd4d1c4,0xff925b9e};
+        for(int i=0;i<58;i++){
+            float x=160+random.nextInt(WORLD-320),y=160+random.nextInt(WORLD-320);
+            boolean vertical=(i%2==0);
+            if(vertical)x=Math.round(x/BLOCK)*BLOCK+65+random.nextInt(370);
+            else y=Math.round(y/BLOCK)*BLOCK+65+random.nextInt(370);
+            Car c=new Car(x,y,i%5,paint[random.nextInt(paint.length)],i<17);
+            c.a=vertical?(random.nextBoolean()?1.5708f:-1.5708f):(random.nextBoolean()?0:3.1415f);
+            c.speed=c.traffic?55+random.nextInt(45):0;
+            cars.add(c);
         }
     }
     @Override public void surfaceCreated(SurfaceHolder h){resumeGame();}
-    @Override public void surfaceChanged(SurfaceHolder h,int f,int w,int he){screenW=w;screenH=he;}
+    @Override public void surfaceChanged(SurfaceHolder h,int format,int width,int height){sw=width;sh=height;}
     @Override public void surfaceDestroyed(SurfaceHolder h){pauseGame();}
-    public void pauseGame(){paused=true; running=false; if(thread!=null){try{thread.join(300);}catch(Exception ignored){}}}
-    public void resumeGame(){if(!running){paused=false;running=true;thread=new Thread(this,"city-loop");thread.start();}}
-    public void stopGame(){running=false;if(tones!=null)tones.release();}
+    public void pauseGame(){running=false;if(loop!=null){try{loop.join(500);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}}}
+    public void resumeGame(){if(!running){running=true;paused=false;last=System.nanoTime();loop=new Thread(this,"eastside-game");loop.start();}}
+    public void stopGame(){running=false;if(tones!=null){tones.release();tones=null;}}
     @Override public void run(){
         while(running){
-            long now=System.nanoTime(); float dt=Math.min(.04f,(now-last)/1_000_000_000f); last=now;
-            update(dt); drawFrame();
-            try{Thread.sleep(16);}catch(InterruptedException ignored){}
+            long now=System.nanoTime();float dt=Math.min(.04f,(now-last)/1_000_000_000f);last=now;
+            step(dt);render();
+            try{Thread.sleep(16);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
         }
     }
-    private void update(float dt){
+    private float clamp(float n,float lo,float hi){return Math.max(lo,Math.min(hi,n));}
+    private Car playerCar(){for(Car c:cars)if(c.occupied)return c;return null;}
+    private void step(float dt){
+        if(paused)return;
         if(inCar){
             Car c=playerCar();
             if(c!=null){
-                if(gas)c.speed+=230*dt; if(brake)c.speed-=330*dt;
-                c.speed*=drift?.986f:.972f; c.speed=Math.max(-100,Math.min(360,c.speed));
-                if(Math.abs(c.speed)>5)c.a+=joyX*dt*(drift?2.8f:1.8f);
-                c.x+= (float)Math.cos(c.a)*c.speed*dt; c.y+=(float)Math.sin(c.a)*c.speed*dt;
-                c.x=clamp(c.x,30,WORLD-30);c.y=clamp(c.y,30,WORLD-30);
+                if(gas)c.speed+=310*dt;
+                c.speed*=drift?.990f:.975f;c.speed=clamp(c.speed,-100,410);
+                if(Math.abs(c.speed)>8)c.a+=joyX*dt*(drift?3.4f:2.15f);
+                c.x+=Math.cos(c.a)*c.speed*dt;c.y+=Math.sin(c.a)*c.speed*dt;
+                c.x=clamp(c.x,28,WORLD-28);c.y=clamp(c.y,28,WORLD-28);
                 px=c.x;py=c.y;angle=c.a;
-                if(Math.abs(c.speed)>220 && rng.nextFloat()<dt*2) particles.add(new Particle(px,py, -vx*.1f,-vy*.1f,Color.GRAY));
-            }
-        } else {
-            vx=joyX*185;vy=joyY*185; px+=vx*dt;py+=vy*dt; px=clamp(px,25,WORLD-25);py=clamp(py,25,WORLD-25);
-            if(Math.abs(joyX)+Math.abs(joyY)>.1f)angle=(float)Math.atan2(joyY,joyX);
-        }
-        for(Car c:cars) if(!c.occupied && c.type!=1 && rng.nextFloat()<dt*.05f){c.a+=(rng.nextFloat()-.5f)*dt;c.x+=Math.cos(c.a)*c.speed*dt;c.y+=Math.sin(c.a)*c.speed*dt;}
-        while(wanted>=1 && police.size()<Math.min(12,(int)wanted*2)) police.add(new Police(clamp(px+(rng.nextFloat()-.5f)*900,30,WORLD-30),clamp(py-650-rng.nextFloat()*250,30,WORLD-30)));
-        for(Police cop:police){float a=(float)Math.atan2(py-cop.y,px-cop.x);cop.a=a;float d=(wanted>=4?165:115)*dt;cop.x+=Math.cos(a)*d;cop.y+=Math.sin(a)*d;}
-        for(Particle q:particles){q.x+=q.vx*dt*60;q.y+=q.vy*dt*60;q.life-=dt*1.7f;} 
-        for(int i=particles.size()-1;i>=0;i--)if(particles.get(i).life<=0)particles.remove(i);
-        if(firing){firePulse();firing=false;}
-        if(mission>0){
-            missionTicks++;
-            boolean clear=true;
-            for(Police cop:police) if(Math.hypot(cop.x-px,cop.y-py)<520){clear=false;break;}
-            if(clear && missionTicks>150){
-                wanted=Math.max(0,wanted-dt*.22f);
-                if(wanted<.15f){
-                    int reward=missionReward;money+=reward;mission=0;missionReward=0;notify("JOB COMPLETE  +$"+reward);
+                if(Math.abs(c.speed)>220 && random.nextFloat()<dt*3)particles.add(new Particle(px,py,0,0,0xffd7c7a1));
+                for(Car other:cars)if(other!=c && Math.hypot(other.x-px,other.y-py)<38 && Math.abs(c.speed)>90){
+                    c.speed*=-.25f;c.hp-=8;other.speed+=c.speed*.35f;shake=7;pop(px,py,0xffffc06b,7);
+                    if(c.hp<=0){c.occupied=false;inCar=false;health=Math.max(1,health-25);message("CAR WRECKED");}
+                    break;
                 }
             }
-            if(missionTicks>3600){mission=0;missionReward=0;notify("JOB FAILED");}
+        }else{
+            vx=joyX*205;vy=joyY*205;px=clamp(px+vx*dt,24,WORLD-24);py=clamp(py+vy*dt,24,WORLD-24);
+            if(Math.abs(joyX)+Math.abs(joyY)>.12f)angle=(float)Math.atan2(joyY,joyX);
         }
-        if(!inCar && !police.isEmpty() && rng.nextFloat()<dt*.7f){
-            for(Police cop:police) if(Math.hypot(cop.x-px,cop.y-py)<34){
-                health=Math.max(0,health-8);
-                shake=5;
-                if(health<=0){health=100;money=Math.max(0,money-100);wanted=Math.max(0,wanted-1);px=900;py=900;notify("BUSTED  -$100");}
-                break;
+        for(Car c:cars)if(c.traffic&&!c.occupied){
+            c.x+=Math.cos(c.a)*c.speed*dt;c.y+=Math.sin(c.a)*c.speed*dt;
+            if(c.x<0||c.x>WORLD)c.a=(float)(Math.PI-c.a);
+            if(c.y<0||c.y>WORLD)c.a=-c.a;
+            c.x=clamp(c.x,20,WORLD-20);c.y=clamp(c.y,20,WORLD-20);
+        }
+        while(wanted>=1 && cops.size()<Math.min(10,(int)Math.ceil(wanted*2))){
+            float a=random.nextFloat()*6.28f;
+            cops.add(new Cop(clamp(px+(float)Math.cos(a)*680,30,WORLD-30),clamp(py+(float)Math.sin(a)*680,30,WORLD-30)));
+        }
+        for(int i=cops.size()-1;i>=0;i--){
+            Cop cop=cops.get(i);if(cop.stun>0){cop.stun-=dt;continue;}
+            cop.a=(float)Math.atan2(py-cop.y,px-cop.x);
+            float speed=inCar?190:125;cop.x+=Math.cos(cop.a)*speed*dt;cop.y+=Math.sin(cop.a)*speed*dt;
+            if(Math.hypot(cop.x-px,cop.y-py)<34 && System.currentTimeMillis()-lastHit>850){
+                health-=inCar?4:13;lastHit=System.currentTimeMillis();shake=6;pop(px,py,0xffff7070,5);
+                if(health<=0){health=100;cash=Math.max(0,cash-125);wanted=Math.max(0,wanted-1);cops.clear();px=900;py=900;inCar=false;message("BUSTED  -$125");}
             }
+            if(wanted<.7f && Math.hypot(cop.x-px,cop.y-py)>1000)cops.remove(i);
         }
-        if(shake>0)shake=Math.max(0,shake-dt*20);
-        camX=px-screenW/2f;camY=py-screenH/2f;
-    }
-    private Car playerCar(){for(Car c:cars)if(c.occupied)return c;return null;}
-    private void firePulse(){
-        if(tones!=null)tones.startTone(ToneGenerator.TONE_PROP_BEEP,65);
-        float range=weapon==0?65:weapon==1?360:weapon==2?260:520;
-        for(Police cop:police){float d=(float)Math.hypot(cop.x-px,cop.y-py);if(d<range){cop.x+=Math.cos(angle)*55;cop.y+=Math.sin(angle)*55;shake=3;}}
-        for(int i=0;i<(weapon==2?8:1);i++){float a=angle+(weapon==2?(rng.nextFloat()-.5f)*.55f:0);particles.add(new Particle(px+(float)Math.cos(a)*30,py+(float)Math.sin(a)*30,(float)Math.cos(a)*5,(float)Math.sin(a)*5,Color.YELLOW));}
-        if(wanted<5)wanted=Math.min(5,wanted+.15f);
-    }
-    private void notify(String s){toast=s;toastUntil=System.currentTimeMillis()+1800;}
-    private float clamp(float v,float a,float b){return Math.max(a,Math.min(b,v));}
-    private void drawFrame(){
-        if(!holder.getSurface().isValid())return;
-        Canvas c=holder.lockCanvas();if(c==null)return;
-        screenW=c.getWidth();screenH=c.getHeight();
-        c.drawColor(Color.rgb(47,83,65));
-        c.save();float sx=shake>0?(rng.nextFloat()-.5f)*shake:0, sy=shake>0?(rng.nextFloat()-.5f)*shake:0;
-        c.translate(-camX+sx,-camY+sy);
-        drawCity(c);drawCars(c);drawPolice(c);drawParticles(c);drawPlayer(c);
-        c.restore();drawHud(c);
-        holder.unlockCanvasAndPost(c);
-    }
-    private void drawCity(Canvas c){
-        p.setColor(Color.rgb(52,57,61));c.drawRect(0,0,WORLD,WORLD,p);
-        // wide avenue grid with sidewalks, asphalt and lane markings
-        for(int i=0;i<=WORLD;i+=BLOCK){
-            p.setColor(Color.rgb(113,112,103));c.drawRect(i-18,0,i+18,WORLD,p);c.drawRect(0,i-18,WORLD,i+18,p);
-            p.setColor(Color.rgb(42,45,49));c.drawRect(i-250,0,i+250,WORLD,p);c.drawRect(0,i-250,WORLD,i+250,p);
-            p.setColor(Color.rgb(207,190,132));p.setStrokeWidth(3);
-            for(int y=0;y<WORLD;y+=70)c.drawLine(i-5,y,i-5,y+30,p);
-            for(int x=0;x<WORLD;x+=70)c.drawLine(x,i-5,x+30,i-5,p);
+        if(firing && System.currentTimeMillis()-lastShot>260){pulse();lastShot=System.currentTimeMillis();}
+        if(jobStage==1){
+            jobTicks++;
+            boolean clear=true;for(Cop cop:cops)if(Math.hypot(cop.x-px,cop.y-py)<600){clear=false;break;}
+            if(clear && jobTicks>120)wanted=Math.max(0,wanted-dt*.34f);
+            if(wanted<.15f && jobTicks>180){cash+=jobReward;jobStage=0;message("JOB COMPLETE  +$"+jobReward);}
+            if(jobTicks>5400){jobStage=0;message("JOB FAILED");}
         }
-        // canal and pocket park
-        p.setColor(Color.rgb(35,112,145));c.drawRect(3020,0,3190,WORLD,p);
-        p.setColor(Color.rgb(80,132,77));c.drawRect(80,2250,430,2660,p);
-        for(int i=0;i<10;i++){p.setColor(Color.rgb(40,95,53));c.drawCircle(115+(i%4)*82,2300+(i/4)*120,22,p);}
-        for(Building b:buildings){
-            p.setColor(0x55000000);c.drawRoundRect(b.x+18,b.y+22,b.x+b.w+18,b.y+b.h+22,8,8,p);
-            p.setColor(Color.rgb(42,45,49));c.drawRect(b.x-10,b.y-10,b.x+b.w+10,b.y+b.h+10,p);
-            p.setColor(b.color);c.drawRect(b.x,b.y,b.x+b.w,b.y+b.h,p);
-            p.setColor(adjust(b.color,1.25f));Path roof=new Path();roof.moveTo(b.x,b.y);roof.lineTo(b.x+22,b.y-24);roof.lineTo(b.x+b.w+22,b.y-24);roof.lineTo(b.x+b.w,b.y);roof.close();c.drawPath(roof,p);
-            p.setColor(0xFF343A40);c.drawRect(b.x+25,b.y+30,b.x+b.w-25,b.y+38,p);
-            p.setColor(0xFF9DB3B8);for(int x=0;x<3;x++)for(int y=0;y<2;y++)c.drawRect(b.x+25+x*55,b.y+65+y*55,b.x+47+x*55,b.y+86+y*55,p);
-        }
-        // mission marker
-        float mx=2600,my=2600;p.setColor(0x5539F2A2);c.drawCircle(mx,my,60+(float)Math.sin(System.currentTimeMillis()/180.0)*9,p);
-        p.setColor(Color.rgb(70,255,175));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);c.drawCircle(mx,my,30,p);p.setStyle(Paint.Style.FILL);
+        for(int i=particles.size()-1;i>=0;i--){Particle q=particles.get(i);q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt*1.8f;if(q.life<=0)particles.remove(i);}
+        shake=Math.max(0,shake-dt*18);camX=px-sw/2f;camY=py-sh/2f;
     }
-    private int adjust(int color,float f){return Color.rgb(Math.min(255,(int)(Color.red(color)*f)),Math.min(255,(int)(Color.green(color)*f)),Math.min(255,(int)(Color.blue(color)*f)));}
-    private void drawCars(Canvas c){for(Car v:cars){c.save();c.translate(v.x,v.y);c.rotate((float)Math.toDegrees(v.a));p.setColor(0x66000000);c.drawRoundRect(-24,-13,28,16,8,8,p);p.setColor(v.color);c.drawRoundRect(-25,-15,25,15,7,7,p);p.setColor(0xFFB7D1D7);c.drawRect(-7,-11,12,11,p);p.setColor(Color.BLACK);c.drawRect(-17,-18,-5,-13,p);c.drawRect(9,-18,19,-13,p);c.drawRect(-17,13,-5,18,p);c.drawRect(9,13,19,18,p);if(v.type==1){p.setColor(Color.WHITE);c.drawRect(-4,-14,5,14,p);p.setColor(Color.RED);c.drawRect(-4,-19,4,-15,p);}c.restore();}}
-    private void drawPolice(Canvas c){for(Police cop:police){c.save();c.translate(cop.x,cop.y);c.rotate((float)Math.toDegrees(cop.a));p.setColor(Color.rgb(42,91,160));c.drawRoundRect(-25,-15,25,15,7,7,p);p.setColor(Color.WHITE);c.drawRect(-8,-12,8,12,p);p.setColor(Color.RED);c.drawRect(-5,-19,5,-15,p);c.restore();}}
-    private void drawPlayer(Canvas c){if(inCar)return;c.save();c.translate(px,py);c.rotate((float)Math.toDegrees(angle));p.setColor(0x66000000);c.drawOval(-14,-8,17,12,p);p.setColor(Color.rgb(236,174,117));c.drawCircle(0,0,10,p);p.setColor(Color.rgb(34,42,55));c.drawRect(-8,7,8,18,p);p.setColor(Color.WHITE);c.drawRect(3,-3,18,2,p);c.restore();}
-    private void drawParticles(Canvas c){for(Particle q:particles){p.setColor(q.color);p.setAlpha((int)(255*q.life));c.drawCircle(q.x,q.y,3+4*(1-q.life),p);}p.setAlpha(255);}
-    private void drawHud(Canvas c){
-        float w=c.getWidth(),h=c.getHeight();p.setColor(0xCC101820);c.drawRoundRect(15,14,245,106,16,16,p);
-        p.setColor(Color.WHITE);p.setTextSize(22);c.drawText("$ "+(int)money,30,43,p);p.setColor(0xFF35434A);c.drawRoundRect(30,57,215,72,8,8,p);p.setColor(0xFF40D58A);c.drawRoundRect(30,57,30+185*health/100,72,8,8,p);
-        p.setColor(Color.WHITE);p.setTextSize(18);c.drawText("HP",30,94,p);
-        p.setTextSize(24);for(int i=0;i<5;i++){p.setColor(i<wanted?Color.YELLOW:0xFF59616A);c.drawText("★",w-165+i*27,42,p);}
-        // minimap
-        p.setColor(0xDD101820);c.drawCircle(w-78,115,61,p);p.setColor(0xFF68777B);c.drawCircle(w-78,115,49,p);p.setColor(0xFF313A40);c.drawRect(w-83,69,w-73,161,p);c.drawRect(w-124,110,w-32,120,p);p.setColor(Color.GREEN);c.drawCircle(w-78,115,5,p);
-        p.setColor(0xCC101820);c.drawRoundRect(15,h-120,175,h-18,18,18,p);p.setColor(Color.WHITE);p.setTextSize(15);c.drawText("MOVE",62,h-100,p);p.setColor(0x667F9299);c.drawCircle(92,h-66,36,p);p.setColor(0xFFBDE8D2);c.drawCircle(92+joyX*24,h-66+joyY*24,12,p);
-        button(c,w-245,h-105,"FIRE");button(c,w-145,h-105,inCar?"EXIT":"ENTER");button(c,w-245,h-32,"SWAP");
-        if(inCar){button(c,w-350,h-105,"GAS");button(c,w-350,h-32,"DRIFT");p.setColor(0xFFFFD166);p.setTextSize(15);c.drawText("SPEED "+(int)Math.abs((playerCar()!=null?playerCar().speed:0)),w-350,h-116,p);}
-        p.setColor(Color.WHITE);p.setTextSize(16);c.drawText("GADGET "+(weapon+1),w-245,h-140,p);
-        if(mission>0){p.setColor(0xFF40D58A);p.setTextSize(14);c.drawText("ESCAPE "+Math.max(0,60-missionTicks/60)+"s",w/2-42,116,p);}
-        if(System.currentTimeMillis()<toastUntil){p.setColor(0xDD101820);c.drawRoundRect(w/2-170,18,w/2+170,62,12,12,p);p.setColor(Color.WHITE);p.setTextSize(18);c.drawText(toast,w/2-145,47,p);}
-        if(mission>0){p.setColor(Color.WHITE);p.setTextSize(17);c.drawText(missionText,w/2-160,90,p);}
-        else {p.setColor(0xFFBDE8D2);p.setTextSize(14);c.drawText("JOB MARKER: EAST DOCKS",w/2-100,h-20,p);}
+    private void pop(float x,float y,int color,int amount){
+        for(int i=0;i<amount;i++){double a=random.nextDouble()*6.28;float v=25+random.nextFloat()*100;particles.add(new Particle(x,y,(float)Math.cos(a)*v,(float)Math.sin(a)*v,color));}
     }
-    private void button(Canvas c,float x,float y,String s){p.setColor(0xCC15232B);c.drawRoundRect(x,y,x+88,y+66,14,14,p);p.setColor(Color.WHITE);p.setTextSize(14);c.drawText(s,x+12,y+38,p);}
+    private void pulse(){
+        wanted=Math.min(5,wanted+.22f);if(tones!=null)tones.startTone(ToneGenerator.TONE_PROP_BEEP,45);
+        float range=weapon==0?85:weapon==1?300:weapon==2?230:430;
+        for(Cop cop:cops)if(Math.hypot(cop.x-px,cop.y-py)<range){cop.stun=weapon==2?2.4f:1.1f;cop.x+=Math.cos(angle)*45;cop.y+=Math.sin(angle)*45;pop(cop.x,cop.y,0xffffd36b,4);}
+        pop(px+Math.cos(angle)*32,py+Math.sin(angle)*32,0xffffe08a,3);
+    }
+    private void message(String text){toast=text;toastUntil=System.currentTimeMillis()+2100;}
+    private void toggleCar(){
+        if(inCar){Car c=playerCar();if(c!=null){c.occupied=false;px=clamp(px+Math.cos(angle+1.57f)*42,20,WORLD-20);py=clamp(py+Math.sin(angle+1.57f)*42,20,WORLD-20);}inCar=false;message("ON FOOT");return;}
+        Car best=null;float distance=100;for(Car c:cars){float d=(float)Math.hypot(c.x-px,c.y-py);if(!c.occupied&&d<distance){best=c;distance=d;}}
+        if(best==null){message("GET CLOSER TO A CAR");return;}
+        best.traffic=false;best.occupied=true;best.a=angle;inCar=true;message("RIDE READY");
+    }
+    private void startJob(){
+        if(jobStage!=0){message("FINISH YOUR CURRENT JOB");return;}
+        jobStage=1;jobTicks=0;wanted=Math.max(1.2f,wanted);message("JOB: SHAKE THE PATROL  •  $500");
+    }
     @Override public boolean onTouchEvent(MotionEvent e){
-        float x=e.getX(),y=e.getY(),w=getWidth(),h=getHeight();int a=e.getActionMasked();
-        if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){joyX=joyY=0;firing=gas=brake=drift=false;return true;}
-        if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_MOVE){
-            if(x<190 && y>h-150){joyX=clamp((x-92)/55,-1,1);joyY=clamp((y-(h-66))/55,-1,1);}
-            else if(x>w-260 && y>h-135 && y<h-35){if(x>w-245&&x<w-155){firing=true;}else if(x>w-145){toggleCar();}else if(x>w-350&&inCar){gas=true;}}
-            else if(x>w-270&&y>h-40){weapon=(weapon+1)%4;notify("GADGET "+(weapon+1));}
-            else if(x>w-370&&x<w-260&&inCar){drift=true;}
-            else if(x>w/2-100&&x<w/2+100&&y>h-80){startMission();}
+        int action=e.getActionMasked(),index=e.getActionIndex(),id=e.getPointerId(index);
+        float x=e.getX(index),y=e.getY(index);
+        if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
+            if(x<205&&y>sh-165){moveId=id;setJoy(x,y);}
+            else if(x>sw-260&&y>sh-140&&y<sh-25){
+                if(x>sw-118){toggleCar();}
+                else if(y>sh-95&&x>sw-250){weapon=(weapon+1)%4;message("GADGET "+(weapon+1));}
+                else {holdId=id;if(inCar){gas=true;drift=y>sh-75;}else firing=true;}
+            }else if(x>sw/2f-120&&x<sw/2f+120&&y>sh-90)startJob();
+            else if(x>sw-135&&y<130){paused=!paused;message(paused?"PAUSED":"BACK IN");}
+            return true;
+        }
+        if(action==MotionEvent.ACTION_MOVE){
+            for(int i=0;i<e.getPointerCount();i++){int pid=e.getPointerId(i);if(pid==moveId)setJoy(e.getX(i),e.getY(i));}
+            return true;
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP||action==MotionEvent.ACTION_CANCEL){
+            if(id==moveId){moveId=-1;joyX=joyY=0;}
+            if(id==holdId){holdId=-1;gas=false;drift=false;firing=false;}
+            return true;
         }
         return true;
     }
-    private void toggleCar(){
-        if(inCar){Car c=playerCar();if(c!=null){c.occupied=false;px+=35;py+=35;}inCar=false;notify("ON FOOT");return;}
-        Car best=null;float bd=95;for(Car c:cars){float d=(float)Math.hypot(c.x-px,c.y-py);if(d<bd){bd=d;best=c;}}
-        if(best!=null){best.occupied=true;best.a=angle;inCar=true;notify("VEHICLE ACQUIRED");}else notify("NO VEHICLE NEARBY");
+    private void setJoy(float x,float y){joyX=clamp((x-92)/58,-1,1);joyY=clamp((y-(sh-76))/58,-1,1);}
+
+    private void render(){
+        if(!holder.getSurface().isValid())return;Canvas c=holder.lockCanvas();if(c==null)return;
+        sw=c.getWidth();sh=c.getHeight();c.drawColor(0xff344b3c);
+        c.save();float ox=shake>0?(random.nextFloat()-.5f)*shake:0,oy=shake>0?(random.nextFloat()-.5f)*shake:0;
+        c.translate(-camX+ox,-camY+oy);drawCity(c);drawCars(c);drawCops(c);drawParticles(c);drawPlayer(c);c.restore();drawHud(c);
+        if(paused)drawPause(c);
+        holder.unlockCanvasAndPost(c);
     }
-    private void startMission(){if(mission>0)return;mission=1;missionTicks=0;missionReward=500;wanted=Math.max(wanted,1.15f);missionText="LOSE THE PATROL  |  REWARD $500";notify("JOB STARTED  |  LOSE THE PATROL");}
+    private void drawCity(Canvas c){
+        p.setColor(0xff435148);c.drawRect(0,0,WORLD,WORLD,p);
+        for(int i=0;i<=WORLD;i+=BLOCK){
+            p.setColor(0xff77776c);c.drawRect(i-202,0,i+202,WORLD,p);c.drawRect(0,i-202,WORLD,i+202,p);
+            p.setColor(0xff363b40);c.drawRect(i-185,0,i+185,WORLD,p);c.drawRect(0,i-185,WORLD,i+185,p);
+            p.setColor(0xffd8c989);p.setStrokeWidth(3);
+            for(int n=0;n<WORLD;n+=76){c.drawLine(i-5,n,i-5,n+28,p);c.drawLine(n,i-5,n+28,i-5,p);}
+        }
+        p.setColor(0xff287d94);c.drawRect(3000,0,3180,WORLD,p);
+        p.setColor(0xff5a8b58);c.drawRoundRect(85,2250,445,2670,30,30,p);
+        for(int n=0;n<12;n++){p.setColor(0xff356d46);c.drawCircle(115+(n%4)*85,2290+(n/4)*115,22,p);}
+        for(Building b:buildings){
+            p.setColor(0x55000000);c.drawRoundRect(b.x+17,b.y+20,b.x+b.w+17,b.y+b.h+20,12,12,p);
+            p.setColor(0xff292e33);c.drawRoundRect(b.x-9,b.y-9,b.x+b.w+9,b.y+b.h+9,5,5,p);
+            p.setColor(b.color);c.drawRect(b.x,b.y,b.x+b.w,b.y+b.h,p);
+            p.setColor(adjust(b.color,1.22f));Path roof=new Path();roof.moveTo(b.x,b.y);roof.lineTo(b.x+18,b.y-20);roof.lineTo(b.x+b.w+18,b.y-20);roof.lineTo(b.x+b.w,b.y);roof.close();c.drawPath(roof,p);
+            p.setColor(0xff3e474b);c.drawRect(b.x+18,b.y+26,b.x+b.w-18,b.y+33,p);
+            p.setColor(0xffc3d3d1);for(int a=0;a<3;a++)for(int d=0;d<2;d++)c.drawRoundRect(b.x+24+a*58,b.y+54+d*62,b.x+47+a*58,b.y+77+d*62,3,3,p);
+            p.setColor(0xfff2d58a);p.setTextSize(11);c.drawText(b.sign,b.x+15,b.y+b.h-15,p);
+        }
+        float mx=2600,my=2600;p.setColor(0x5539f2a2);c.drawCircle(mx,my,58+(float)Math.sin(System.currentTimeMillis()/180.0)*8,p);
+        p.setColor(0xff4affae);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);c.drawCircle(mx,my,26,p);p.setStyle(Paint.Style.FILL);
+    }
+    private int adjust(int color,float factor){return Color.rgb(Math.min(255,(int)(Color.red(color)*factor)),Math.min(255,(int)(Color.green(color)*factor)),Math.min(255,(int)(Color.blue(color)*factor)));}
+    private void drawCars(Canvas c){for(Car v:cars){c.save();c.translate(v.x,v.y);c.rotate((float)Math.toDegrees(v.a));p.setColor(0x77000000);c.drawRoundRect(-27,-15,29,17,8,8,p);p.setColor(v.color);c.drawRoundRect(-26,-15,26,15,7,7,p);p.setColor(0xffa9c5ca);c.drawRoundRect(-8,-11,13,11,4,4,p);p.setColor(0xff22272c);c.drawRect(-19,-18,-7,-13,p);c.drawRect(11,-18,21,-13,p);c.drawRect(-19,13,-7,18,p);c.drawRect(11,13,21,18,p);if(v.occupied){p.setColor(0xffffe074);c.drawRect(20,-8,24,8,p);}c.restore();}}
+    private void drawCops(Canvas c){for(Cop cop:cops){c.save();c.translate(cop.x,cop.y);c.rotate((float)Math.toDegrees(cop.a));p.setColor(0xff315e9a);c.drawRoundRect(-25,-15,25,15,7,7,p);p.setColor(0xffe7e9df);c.drawRect(-8,-11,8,11,p);p.setColor(cop.stun>0?0xff777777:0xffff4c54);c.drawRect(-4,-19,5,-15,p);c.restore();}}
+    private void drawPlayer(Canvas c){if(inCar)return;c.save();c.translate(px,py);c.rotate((float)Math.toDegrees(angle));p.setColor(0x66000000);c.drawOval(-14,-7,17,12,p);p.setColor(0xffefbd91);c.drawCircle(0,0,10,p);p.setColor(0xff253247);c.drawRoundRect(-9,7,9,19,4,4,p);p.setColor(0xffffdc78);c.drawCircle(13,0,3,p);c.restore();}
+    private void drawParticles(Canvas c){for(Particle q:particles){p.setColor(q.color);p.setAlpha((int)(255*q.life));c.drawCircle(q.x,q.y,3+5*(1-q.life),p);}p.setAlpha(255);}
+    private void drawHud(Canvas c){
+        float w=c.getWidth(),h=c.getHeight();
+        p.setColor(0xdd101820);c.drawRoundRect(14,14,258,112,16,16,p);
+        p.setColor(0xfff7f1df);p.setTextSize(24);c.drawText("$ "+(int)cash,30,45,p);
+        p.setColor(0xff34404a);c.drawRoundRect(30,58,232,73,8,8,p);p.setColor(0xff43d895);c.drawRoundRect(30,58,30+202*health/100,73,8,8,p);
+        p.setColor(0xffaebcc1);p.setTextSize(14);c.drawText("HEALTH",30,96,p);
+        if(inCar){Car car=playerCar();p.setColor(0xffffd56a);c.drawText("CAR  "+(int)Math.abs(car==null?0:car.speed)+" KM/H",105,96,p);}
+        p.setTextSize(25);for(int i=0;i<5;i++){p.setColor(i<wanted?0xffffd34c:0xff59616a);c.drawText("★",w-177+i*29,42,p);}
+        p.setColor(0xdd101820);c.drawCircle(w-86,123,63,p);p.setColor(0xff667477);c.drawCircle(w-86,123,52,p);
+        p.setColor(0xff323a40);c.drawRect(w-91,74,w-81,172,p);c.drawRect(w-132,118,w-40,128,p);
+        p.setColor(0xff53e29b);c.drawCircle(w-86+(px/ WORLD-.5f)*90,123+(py/WORLD-.5f)*90,5,p);
+        p.setColor(0xdd101820);c.drawRoundRect(16,h-126,178,h-16,18,18,p);
+        p.setColor(0xffd8e9df);p.setTextSize(14);c.drawText("MOVE",66,h-103,p);p.setColor(0x667f9299);c.drawCircle(96,h-68,37,p);
+        p.setColor(0xffbde8d2);c.drawCircle(96+joyX*25,h-68+joyY*25,12,p);
+        button(c,w-242,h-104,inCar?"EXIT":"ENTER");button(c,w-137,h-104,"ACTION");
+        button(c,w-242,h-27,"SWAP");if(inCar)button(c,w-350,h-104,"GAS");if(inCar)button(c,w-350,h-27,"DRIFT");
+        p.setColor(0xffbde8d2);p.setTextSize(13);c.drawText("GADGET "+(weapon+1),w-242,h-139,p);
+        if(jobStage==1){p.setColor(0xdd101820);c.drawRoundRect(w/2-175,16,w/2+175,57,12,12,p);p.setColor(0xff55e9a1);p.setTextSize(16);c.drawText("LOSE THE PATROL   $"+jobReward,w/2-150,43,p);}
+        else {p.setColor(0xffd8e9df);p.setTextSize(13);c.drawText("EAST DOCKS  •  JOB MARKER",w/2-100,h-19,p);}
+        if(System.currentTimeMillis()<toastUntil){p.setColor(0xe6111820);c.drawRoundRect(w/2-220,68,w/2+220,112,12,12,p);p.setColor(0xfff8f1dd);p.setTextSize(17);c.drawText(toast,w/2-200,96,p);}
+    }
+    private void button(Canvas c,float x,float y,String label){p.setColor(0xd91b2830);c.drawRoundRect(x,y,x+88,y+62,14,14,p);p.setColor(0xfff7f1df);p.setTextSize(13);c.drawText(label,x+10,y+36,p);}
+    private void drawPause(Canvas c){p.setColor(0x99081118);c.drawRect(0,0,sw,sh,p);p.setColor(0xfff5efdc);p.setTextSize(42);c.drawText("PAUSED",sw/2f-88,sh/2f,p);p.setTextSize(18);c.drawText("Tap the top right corner to continue",sw/2f-155,sh/2f+38,p);}
 }
