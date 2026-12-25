@@ -1,6 +1,9 @@
 package com.topdowncity.game;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.opengl.GLUtils;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
@@ -15,12 +18,12 @@ import javax.microedition.khronos.opengles.GL10;
 
 /** Stylized low-poly 3D city rendered entirely with OpenGL ES 2.0. */
 public final class City3DView extends GLSurfaceView implements GLSurfaceView.Renderer {
-    private static final String VS="attribute vec3 aPos; attribute vec4 aColor; uniform mat4 uMvp; varying vec4 vColor; void main(){gl_Position=uMvp*vec4(aPos,1.0);vColor=aColor;}";
-    private static final String FS="precision mediump float; varying vec4 vColor; void main(){gl_FragColor=vColor;}";
+    private static final String VS="attribute vec3 aPos; attribute vec4 aColor; attribute vec2 aUv; uniform mat4 uMvp; varying vec4 vColor; varying vec2 vUv; void main(){gl_Position=uMvp*vec4(aPos,1.0);vColor=aColor;vUv=aUv;}";
+    private static final String FS="precision mediump float; varying vec4 vColor; varying vec2 vUv; uniform sampler2D uTex; uniform float uUseTex; void main(){vec4 t=texture2D(uTex,vUv);gl_FragColor=mix(vColor,t*vColor,uUseTex);}";
     private final float[] projection=new float[16], view=new float[16], vp=new float[16], model=new float[16], mvp=new float[16];
     private final Random random=new Random(99);
     private FloatBuffer cityBuffer; private final HashMap<Integer,FloatBuffer> cubeCache=new HashMap<>();
-    private int cityCount, program, posLoc,colorLoc,mvpLoc;
+    private int cityCount, program, posLoc,colorLoc,uvLoc,mvpLoc,texLoc,useTexLoc,textureId;
     private float px=0,pz=0,heading=0,joyX,joyY,velocity=0,camX,camY,camZ;
     private float health=100,cash=250,wanted=0;
     private volatile boolean driving,gas,actionHeld;
@@ -38,8 +41,8 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
     private void seedCars(){int[] cs={0xffe56952,0xff4e9bc0,0xffdfb753,0xffe8e5d8,0xff9f6bad,0xff57a782};for(int i=0;i<20;i++){float row=(i%5)*12-24;float col=(i/5)*12-24;boolean horizontal=i%2==0;cars.add(horizontal?new Car(row,col+.9f,1.5708f,18+(i%4)*5,cs[i%cs.length],true):new Car(col+.9f,row,0,18+(i%4)*5,cs[i%cs.length],true));}}
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig cfg){
         GLES20.glClearColor(.025f,.045f,.08f,1);GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glDepthFunc(GLES20.GL_LEQUAL);
-        program=link(VS,FS);posLoc=GLES20.glGetAttribLocation(program,"aPos");colorLoc=GLES20.glGetAttribLocation(program,"aColor");mvpLoc=GLES20.glGetUniformLocation(program,"uMvp");
-        cityBuffer=buffer(buildCity());cityCount=cityBuffer.capacity()/7;
+        program=link(VS,FS);posLoc=GLES20.glGetAttribLocation(program,"aPos");colorLoc=GLES20.glGetAttribLocation(program,"aColor");uvLoc=GLES20.glGetAttribLocation(program,"aUv");mvpLoc=GLES20.glGetUniformLocation(program,"uMvp");texLoc=GLES20.glGetUniformLocation(program,"uTex");useTexLoc=GLES20.glGetUniformLocation(program,"uUseTex");loadTexture();
+        cityBuffer=buffer(buildCity());cityCount=cityBuffer.capacity()/9;
     }
     @Override public void onSurfaceChanged(GL10 gl,int w,int h){GLES20.glViewport(0,0,w,h);Matrix.perspectiveM(projection,0,48f,(float)w/Math.max(1,h),.1f,180f);}
     @Override public void onDrawFrame(GL10 gl){
