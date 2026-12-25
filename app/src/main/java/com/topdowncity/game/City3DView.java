@@ -14,7 +14,7 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /** Stylized low-poly 3D city rendered entirely with OpenGL ES 2.0. */
-public final class City3DView extends GLSurfaceView implements Renderer {
+public final class City3DView extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static final String VS="attribute vec3 aPos; attribute vec4 aColor; uniform mat4 uMvp; varying vec4 vColor; void main(){gl_Position=uMvp*vec4(aPos,1.0);vColor=aColor;}";
     private static final String FS="precision mediump float; varying vec4 vColor; void main(){gl_FragColor=vColor;}";
     private final float[] projection=new float[16], view=new float[16], vp=new float[16], model=new float[16], mvp=new float[16];
@@ -81,7 +81,7 @@ public final class City3DView extends GLSurfaceView implements Renderer {
     public void startJob(){if(job!=0)return;job=1;jobTime=0;jobLeg=0;jobType=completed%3;if(jobType==0){wanted=Math.max(1,wanted);targetX=0;targetZ=0;}else if(jobType==1){targetX=18;targetZ=18;}else{targetX=-17;targetZ=20;}}
     private void completeJob(){cash+=jobType==0?500:jobType==1?350:650;completed++;job=0;save();}
     private Car playerCar(){for(Car c:cars)if(c.occupied)return c;return null;}
-    private void drawStatic(){Matrix.setIdentityM(model,0);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,cityBuffer);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,28,12);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,cityCount);}
+    private void drawStatic(){Matrix.setIdentityM(model,0);Matrix.multiplyMM(mvp,0,vp,0,model,0);GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);cityBuffer.position(0);GLES20.glEnableVertexAttribArray(posLoc);GLES20.glEnableVertexAttribArray(colorLoc);GLES20.glVertexAttribPointer(posLoc,3,GLES20.GL_FLOAT,false,28,cityBuffer);cityBuffer.position(3);GLES20.glVertexAttribPointer(colorLoc,4,GLES20.GL_FLOAT,false,28,cityBuffer);cityBuffer.position(0);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,cityCount);}
     private void drawCar(float x,float y,float z,float a,int color,boolean player){
         drawCube(x,y,z,a,2.15f,.72f,1.2f,color);
         drawCube(x,y+.53f,z,a,1.12f,.38f,.82f,player?0xff82d9de:0xff8da8b4);
