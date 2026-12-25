@@ -33,7 +33,8 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
     private final ArrayList<Cop> cops=new ArrayList<>();
     private long last=System.nanoTime();
     private static final class Car {float x,z,a,speed;int color;boolean traffic,occupied;Car(float x,float z,float a,float speed,int color,boolean traffic){this.x=x;this.z=z;this.a=a;this.speed=speed;this.color=color;this.traffic=traffic;}}
-    private static final class Cop {float x,z,a;Cop(float x,float z){this.x=x;this.z=z;}}\n    private static final class Building {float x,z,rx,rz;Building(float x,float z,float rx,float rz){this.x=x;this.z=z;this.rx=rx;this.rz=rz;}}
+    private static final class Cop {float x,z,a;Cop(float x,float z){this.x=x;this.z=z;}}
+    private static final class Building {float x,z,rx,rz;Building(float x,float z,float rx,float rz){this.x=x;this.z=z;this.rx=rx;this.rz=rz;}}
     public City3DView(Context c){super(c);setEGLContextClientVersion(2);setRenderer(this);setRenderMode(RENDERMODE_CONTINUOUSLY);setFocusable(true);seedCars();load();}
     private void load(){android.content.SharedPreferences s=getContext().getSharedPreferences("eastside_save",Context.MODE_PRIVATE);cash=s.getInt("cash",250);completed=s.getInt("jobs",0);}
     public int cash(){return (int)cash;} public int health(){return (int)health;} public int jobs(){return completed;} public float wanted(){return wanted;} public boolean isDriving(){return driving;} public String jobTitle(){if(job==0)return "JOB BOARD";return jobType==0?"GETAWAY • LOSE THE PATROL":jobType==1?"COURIER • EAST DOCKS":jobLeg==0?"HOT DELIVERY • PICKUP":"HOT DELIVERY • NORTH GARAGE";} public int jobSeconds(){return job==0?0:Math.max(0,120-jobTime/60);}
@@ -79,7 +80,8 @@ public final class City3DView extends GLSurfaceView implements GLSurfaceView.Ren
         }
         if(actionHeld&&!driving){wanted=Math.min(5,wanted+dt*.2f);for(Cop c:cops)if(Math.hypot(c.x-px,c.z-pz)<5){c.x+=Math.sin(heading)*2;c.z+=Math.cos(heading)*2;}}
     }
-    private boolean blocked(float x,float z){if(x<-30||x>30||z<-30||z>30)return true;for(Building b:cityBuildings)if(Math.abs(x-b.x)<b.rx&&Math.abs(z-b.z)<b.rz)return true;return false;}\n    public void setJoy(float x,float y){joyX=Math.max(-1,Math.min(1,x));joyY=Math.max(-1,Math.min(1,y));}
+    private boolean blocked(float x,float z){if(x<-30||x>30||z<-30||z>30)return true;for(Building b:cityBuildings)if(Math.abs(x-b.x)<b.rx&&Math.abs(z-b.z)<b.rz)return true;return false;}
+    public void setJoy(float x,float y){joyX=Math.max(-1,Math.min(1,x));joyY=Math.max(-1,Math.min(1,y));}
     public void setGas(boolean b){gas=b;}
     public void action(){if(driving){driving=false;Car c=playerCar();if(c!=null)c.occupied=false;}else{Car near=null;float d=3.2f;for(Car c:cars){float v=(float)Math.hypot(c.x-px,c.z-pz);if(v<d){d=v;near=c;}}if(near!=null){near.occupied=true;near.traffic=false;driving=true;heading=near.a;}else actionHeld=!actionHeld;}}
     public void startJob(){if(job!=0)return;job=1;jobTime=0;jobLeg=0;jobType=completed%3;if(jobType==0){wanted=Math.max(1,wanted);targetX=0;targetZ=0;}else if(jobType==1){targetX=18;targetZ=18;}else{targetX=-17;targetZ=20;}}
