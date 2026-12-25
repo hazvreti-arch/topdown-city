@@ -166,12 +166,12 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         float x=e.getX(index),y=e.getY(index);
         if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
             if(x<205&&y>sh-165){moveId=id;setJoy(x,y);}
-            else if(x>sw-260&&y>sh-140&&y<sh-25){
-                if(x>sw-118){toggleCar();}
-                else if(y>sh-95&&x>sw-250){weapon=(weapon+1)%4;message("GADGET "+(weapon+1));}
-                else {holdId=id;if(inCar){gas=true;drift=y>sh-75;}else firing=true;}
+            else if(x>sw-135&&y<70){paused=!paused;message(paused?"PAUSED":"BACK IN");}
+            else if(y>sh-140&&y<sh+12&&x>sw-360){
+                if(inCar&&x>sw-350&&x<sw-262){holdId=id;gas=y<sh-70;drift=y>=sh-70;}
+                else if(x>sw-242&&x<sw-154){if(y<sh-70)toggleCar();else{weapon=(weapon+1)%4;message("GADGET "+(weapon+1));}}
+                else if(x>sw-137&&x<sw-49){holdId=id;if(!inCar)firing=true;else gas=true;}
             }else if(x>sw/2f-120&&x<sw/2f+120&&y>sh-90)startJob();
-            else if(x>sw-135&&y<130){paused=!paused;message(paused?"PAUSED":"BACK IN");}
             return true;
         }
         if(action==MotionEvent.ACTION_MOVE){
@@ -231,7 +231,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         p.setColor(0xffaebcc1);p.setTextSize(14);c.drawText("HEALTH",30,96,p);
         if(inCar){Car car=playerCar();p.setColor(0xffffd56a);c.drawText("CAR  "+(int)Math.abs(car==null?0:car.speed)+" KM/H",105,96,p);}
         p.setTextSize(25);for(int i=0;i<5;i++){p.setColor(i<wanted?0xffffd34c:0xff59616a);c.drawText("★",w-177+i*29,42,p);}
-        p.setColor(0xdd101820);c.drawCircle(w-86,123,63,p);p.setColor(0xff667477);c.drawCircle(w-86,123,52,p);
+        p.setColor(0xdd101820);c.drawCircle(w-86,123,63,p);p.setColor(0xffe6e1cf);c.drawRoundRect(w-127,14,w-55,48,8,8,p);p.setColor(0xff28323a);p.setTextSize(14);c.drawText(paused?"PLAY":"PAUSE",w-118,36,p);p.setColor(0xff667477);c.drawCircle(w-86,123,52,p);
         p.setColor(0xff323a40);c.drawRect(w-91,74,w-81,172,p);c.drawRect(w-132,118,w-40,128,p);
         p.setColor(0xff53e29b);c.drawCircle(w-86+(px/ WORLD-.5f)*90,123+(py/WORLD-.5f)*90,5,p);
         p.setColor(0xdd101820);c.drawRoundRect(16,h-126,178,h-16,18,18,p);
