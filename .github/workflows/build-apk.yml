@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -33,3 +33,8 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Publish direct APK download
+        if: contains(github.event.head_commit.message, '[publish-apk]')
+        run: gh release create eastside-heat-3d-v2.1.1 app/build/outputs/apk/debug/app-debug.apk --title "Eastside Heat 3D v2.1.1" --notes "Installable Android debug APK for the Eastside Heat 3D build."
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
